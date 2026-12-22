@@ -29,11 +29,12 @@ const SLEEP_MINUTES = [null, 5, 15, 30, 60, 'end-of-track'];
 export default function MobileApp() {
   const {
     userName,
+    userEmail,
+    userProfilePic,
+    saveProfile,
     library,
     playlists,
     recents,
-    chatHistory,
-    setChatHistory,
     dbConnected,
     queue,
     currentIndex,
@@ -66,7 +67,6 @@ export default function MobileApp() {
     uploadLocalFiles,
     openAiLyrics,
     openAiInsights,
-    openAiRecommendations,
     setCreatePlaylistModal,
     setAddToPlaylistModal,
     setEditTrackModal,
@@ -110,9 +110,25 @@ export default function MobileApp() {
   const [discResults, setDiscResults] = useState([]);
   const [discLoading, setDiscLoading] = useState(false);
 
-  // AI tab state
-  const [chatInput, setChatInput] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
+  // Profile tab state
+  const [nameDraft, setNameDraft] = useState(userName || '');
+  const avatarFileRef = useRef(null);
+
+  useEffect(() => {
+    setNameDraft(userName || '');
+  }, [userName]);
+
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      saveProfile({ userProfilePic: ev.target.result });
+      showToast('Profile picture updated!', 'success');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   // Touch gesture refs for swipe left/right/down on Now Playing
   const touchStartRef = useRef({ x: 0, y: 0 });
@@ -189,30 +205,6 @@ export default function MobileApp() {
     const updated = [...library, track];
     playFromList(updated, updated.length - 1);
     setPlayerExpanded(true);
-  };
-
-  const sendMobileChat = async (overrideText) => {
-    const message = (typeof overrideText === 'string' ? overrideText : chatInput).trim();
-    if (!message || chatBusy) return;
-    const tmp = { id: `tmp-${Date.now()}`, role: 'user', content: message };
-    setChatHistory((prev) => [...prev, tmp]);
-    if (typeof overrideText !== 'string') setChatInput('');
-    setChatBusy(true);
-    try {
-      const res = await auraApi.sendAiChat(message);
-      setChatHistory((prev) => [
-        ...prev.filter((m) => m.id !== tmp.id),
-        res.userMessage,
-        res.assistantMessage,
-      ]);
-    } catch (err) {
-      setChatHistory((prev) => [
-        ...prev,
-        { id: `err-${Date.now()}`, role: 'assistant', content: err.message },
-      ]);
-    } finally {
-      setChatBusy(false);
-    }
   };
 
   const handleArtTouchStart = (e) => {
@@ -310,9 +302,7 @@ export default function MobileApp() {
 
         {/* Scrollable Tab Content */}
         <main
-          className={`mob-content${tab === 'ai' ? ' tab-ai' : ''}${
-            hasMiniPlayer ? ' has-mini-player' : ''
-          }`}
+          className={`mob-content${hasMiniPlayer ? ' has-mini-player' : ''}`}
           ref={mobContentRef}
         >
           {tab === 'home' && (
@@ -355,14 +345,14 @@ export default function MobileApp() {
                       setCarMode(true);
                       setPlayerExpanded(true);
                     } else {
-                      openAiRecommendations();
+                      setTab('profile');
                     }
                   }}
                 >
                   <span className="mq-icon" style={{ background: 'linear-gradient(135deg,#8b5cf6,#ec4899)' }}>
-                    <i className={`fas ${currentTrack ? 'fa-car' : 'fa-wand-magic-sparkles'}`} />
+                    <i className={`fas ${currentTrack ? 'fa-car' : 'fa-palette'}`} />
                   </span>
-                  <strong>{currentTrack ? 'Car Mode' : 'AI Picks'}</strong>
+                  <strong>{currentTrack ? 'Car Mode' : 'Themes'}</strong>
                 </button>
               </div>
 
@@ -620,60 +610,124 @@ export default function MobileApp() {
             </div>
           )}
 
-          {tab === 'ai' && (
-            <div className="mob-ai">
-              <div className="mob-row-head">
-                <h1 className="mob-greeting" style={{ fontSize: '1.4rem' }}>Aura AI</h1>
-                <button
-                  className="mob-pill active"
-                  onClick={() => setCreatePlaylistModal({ open: true, isAiMode: true })}
-                >
-                  <i className="fas fa-wand-magic-sparkles" /> AI Playlist
-                </button>
-              </div>
-              <div className="mob-chat-scroll">
-                <div className="mob-bubble assistant">
-                  Hey! Ask me for recommendations, mood playlists, or insights about your music.
-                </div>
-                {chatHistory.length === 0 && (
-                  <div className="mob-ai-chips">
-                    {['Chill late-night songs', 'Upbeat workout picks', 'Analyze my taste'].map(
-                      (c) => (
-                        <button key={c} className="mob-pill" onClick={() => sendMobileChat(c)}>
-                          {c}
-                        </button>
-                      )
+          {tab === 'profile' && (
+            <div className="mob-profile">
+              <h1 className="mob-greeting" style={{ fontSize: '1.45rem', marginBottom: '0.85rem' }}>
+                Profile &amp; Themes
+              </h1>
+
+              {/* Account Info Card */}
+              <div className="mob-profile-card">
+                <div className="mob-avatar-row">
+                  <div className="mob-avatar-wrap">
+                    {userProfilePic ? (
+                      <img src={userProfilePic} alt="Profile" className="mob-avatar-img" />
+                    ) : (
+                      <div className="mob-avatar-fallback">
+                        {(userName || authUser?.username || 'A').charAt(0).toUpperCase()}
+                      </div>
                     )}
+                    <button
+                      type="button"
+                      className="mob-avatar-edit"
+                      title="Change profile picture"
+                      onClick={() => avatarFileRef.current?.click()}
+                    >
+                      <i className="fas fa-camera" />
+                    </button>
+                    <input
+                      ref={avatarFileRef}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={handleAvatarUpload}
+                    />
                   </div>
-                )}
-                {chatHistory.map((m) => (
-                  <div key={m.id} className={`mob-bubble ${m.role}`}>
-                    {m.content}
+                  <div className="mob-profile-identity">
+                    <strong>{userName || authUser?.displayName || authUser?.username || 'Aura User'}</strong>
+                    <span>
+                      @{authUser?.username || 'user'}
+                      {(userEmail || authUser?.email) ? ` · ${userEmail || authUser?.email}` : ''}
+                    </span>
+                    <div className="mob-profile-badges">
+                      {authUser?.role && (
+                        <span className={`mob-role-pill ${authUser.role}`}>
+                          {authUser.role.toUpperCase()}
+                        </span>
+                      )}
+                      <span className={`mob-status-pill ${dbConnected ? 'ok' : 'off'}`}>
+                        <i className={`fas ${dbConnected ? 'fa-database' : 'fa-triangle-exclamation'}`} />{' '}
+                        {dbConnected ? 'Synced' : 'Offline'}
+                      </span>
+                    </div>
                   </div>
-                ))}
-                {chatBusy && <div className="mob-bubble assistant">Thinking...</div>}
-              </div>
-              <div className="mob-chat-bar">
-                <input
-                  type="text"
-                  placeholder="Ask Aura AI..."
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') sendMobileChat(); }}
-                />
-                <button onClick={() => sendMobileChat()} disabled={chatBusy}>
-                  <i className="fas fa-paper-plane" />
-                </button>
-              </div>
-            </div>
-          )}
+                </div>
 
-          {tab === 'more' && (
-            <div className="mob-more">
-              <h1 className="mob-greeting" style={{ fontSize: '1.45rem' }}>Earbuds &amp; Settings</h1>
-              <EarbudsPanel inline />
+                <div className="mob-profile-edit">
+                  <input
+                    type="text"
+                    placeholder="Display name"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = nameDraft.trim() || 'Aura User';
+                      saveProfile({ userName: clean });
+                      showToast('Profile saved!', 'success');
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
 
-              <h2 className="mob-section-title" style={{ marginTop: '1.25rem' }}>{t('language')}</h2>
+                <div className="mob-profile-stats">
+                  <div>
+                    <strong>{library.length}</strong>
+                    <span>Songs</span>
+                  </div>
+                  <div>
+                    <strong>{likedSet.size}</strong>
+                    <span>Liked</span>
+                  </div>
+                  <div>
+                    <strong>{Object.keys(playlists).length}</strong>
+                    <span>Playlists</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Themes Section */}
+              <h2 className="mob-section-title" style={{ marginTop: '1.2rem' }}>
+                <i className="fas fa-palette" style={{ marginRight: 6 }} />
+                Themes
+              </h2>
+              <div className="mob-theme-grid">
+                {Object.entries(THEMES).map(([id, { name, colors }]) => {
+                  const active = settings.activeTheme === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`mob-theme-tile${active ? ' active' : ''}`}
+                      style={{
+                        background: `linear-gradient(135deg, ${colors[0]}, ${colors[1]})`,
+                      }}
+                      onClick={() => updateSettings({ activeTheme: id, useCustomTheme: false })}
+                    >
+                      <span>{name.replace('Aura ', '').replace('Theme ', '')}</span>
+                      {active && <i className="fas fa-check-circle" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Language */}
+              <h2 className="mob-section-title" style={{ marginTop: '1.2rem' }}>
+                <i className="fas fa-globe" style={{ marginRight: 6 }} />
+                {t('language')}
+              </h2>
               <select
                 className="aura-select"
                 style={{ width: '100%', marginBottom: '0.5rem' }}
@@ -687,32 +741,25 @@ export default function MobileApp() {
                 ))}
               </select>
 
-              <h2 className="mob-section-title" style={{ marginTop: '1rem' }}>Themes</h2>
-              <div className="mob-theme-row">
-                {Object.entries(THEMES).map(([id, { name, colors }]) => (
-                  <button
-                    key={id}
-                    className={`mob-theme-chip${settings.activeTheme === id ? ' active' : ''}`}
-                    style={{
-                      background: `linear-gradient(135deg, ${colors[0]}, ${colors[1]})`,
-                    }}
-                    onClick={() => updateSettings({ activeTheme: id, useCustomTheme: false })}
-                  >
-                    {name.replace('Aura ', '').replace('Theme ', '')}
-                  </button>
-                ))}
-              </div>
+              {/* Earbuds & Spatial Audio */}
+              <h2 className="mob-section-title" style={{ marginTop: '1.2rem' }}>
+                <i className="fas fa-headphones" style={{ marginRight: 6 }} />
+                Earbuds &amp; Spatial Audio
+              </h2>
+              <EarbudsPanel inline />
 
-              <h2 className="mob-section-title" style={{ marginTop: '1.25rem' }}>Interface</h2>
+              {/* Interface & Actions */}
+              <h2 className="mob-section-title" style={{ marginTop: '1.2rem' }}>Interface</h2>
               <div className="mob-mode-buttons">
-                <button onClick={() => setUiMode('desktop')}>
+                <button type="button" onClick={() => setUiMode('desktop')}>
                   <i className="fas fa-desktop" /> Desktop Mode
                 </button>
-                <button onClick={() => setUiMode('auto')}>
+                <button type="button" onClick={() => setUiMode('auto')}>
                   <i className="fas fa-wand-magic-sparkles" /> Auto Detect
                 </button>
               </div>
               <button
+                type="button"
                 className="mob-wide-btn"
                 onClick={() => {
                   if (!currentTrack) return showToast('Play a track first.', 'info');
@@ -723,6 +770,7 @@ export default function MobileApp() {
                 <i className="fas fa-car" /> Open Car / Driving Mode
               </button>
               <button
+                type="button"
                 className="mob-wide-btn"
                 style={{ marginTop: '0.6rem', color: 'var(--danger-color)' }}
                 onClick={logout}
@@ -776,8 +824,7 @@ export default function MobileApp() {
             ['home', 'fa-home', t('home')],
             ['discover', 'fa-compass', t('discover')],
             ['library', 'fa-layer-group', t('library')],
-            ['ai', 'fa-robot', 'AI'],
-            ['more', 'fa-headphones', t('earbuds')],
+            ['profile', 'fa-user-circle', 'Profile'],
           ].map(([key, icon, label]) => (
             <button
               key={key}
