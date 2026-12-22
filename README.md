@@ -1,53 +1,55 @@
-Aura Music Player - DevOps Project
+# Aura Music Player — MERN Stack Clone
 
-Introduction
+A full MERN stack conversion of the original HTML/CSS/JS **Aura Music Player** (`music-player-devops`), keeping the exact glassmorphic UI, themes, Dynamic Island notifications, Web Audio API radial visualizer, 3-band equalizer, YouTube & Jamendo integrations, Google Drive sync, and Gemini AI features.
 
-Aura is an AI-enhanced music player designed to demonstrate modern DevOps practices and version control workflows. It features local playback, Google Drive synchronization, and Gemini AI integration for song insights and transitions.
+Original static source files are preserved in `legacy/`.
 
-Project Structure
+## Project Structure
 
-src/: Contains source code (HTML, CSS, JS).
+```
+.
+├── client/                  # React 18 + Vite frontend
+│   ├── index.html
+│   ├── vite.config.js       # Proxies /api and /uploads to :5000
+│   └── src/
+│       ├── api/auraApi.js
+│       ├── context/AuraContext.jsx
+│       ├── components/      # Sidebar, TopBar, ToastContainer, Modals
+│       ├── views/           # Home, Player, Video, Jamendo, AI Assistant, Controls, Theme, Account
+│       └── styles/          # Original style.css + style-updates.css + react-fixes.css
+├── server/                  # Node.js + Express + MongoDB (Mongoose) backend
+│   ├── server.js
+│   ├── .env.example
+│   ├── models/              # AppState, Track, Playlist, ChatMessage
+│   ├── routes/              # state, tracks, playlists, history, ai, jamendo, youtube
+│   └── uploads/             # Uploaded local audio files (streamed with HTTP Range)
+├── legacy/                  # Original HTML/CSS/JS project files
+└── package.json             # Root scripts to run both client and server
+```
 
-pom.xml: Maven configuration for project management.
+## Setup
 
-README.md: Project documentation.
+1. **Install dependencies** (root, server, and client):
+   ```bash
+   npm run install:all
+   ```
 
-DevOps & Git Workflow
+2. **Configure environment variables**:
+   Copy `server/.env.example` to `server/.env` and fill in your MongoDB URI and API keys (`GEMINI_API_KEY`, `JAMENDO_CLIENT_ID`, `GOOGLE_API_KEY`, `GOOGLE_CLIENT_ID`).
 
-This project follows strict version control guidelines:
+3. **Start MongoDB**:
+   Ensure `mongod` is running locally (default `mongodb://127.0.0.1:27017/aura_music`) or point `MONGODB_URI` to MongoDB Atlas.
 
-Maven Implementation: Used for managing the project lifecycle.
+4. **Run in development**:
+   ```bash
+   npm run dev
+   ```
+   - React frontend: `http://localhost:5173`
+   - Express API: `http://localhost:5000`
 
-Branching Strategy:
-
-main: Production-ready code.
-
-feature: New functionality development.
-
-test: UI and logic verification.
-
-bugfix: Issue resolution.
-
-experiment: Prototype features.
-
-Merge Conflict Resolution: Demonstrated a conflict in index.html between main and bugfix branches and resolved it manually.
-
-Git Commands Used
-
-git init
-git add .
-git commit -m "message"
-git branch <branch_name>
-git checkout <branch_name>
-git merge <branch_name>
-git remote add origin <url>
-git push -u origin main
-
-
-Challenges & Conclusion
-
-Challenge: Managing cross-branch conflicts during parallel development.
-
-Resolution: Utilized Git's conflict markers to merge code manually while maintaining UI integrity.
-
-Outcome: Successfully implemented a version-controlled music application with a clear commit history.
+5. **Build for production**:
+   ```bash
+   npm run build
+   npm start
+   ```
+   Express serves the built React app from `client/dist/` on `http://localhost:5000`.

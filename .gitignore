@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Environment variables
+.env
+server/.env
+client/.env
+*.local
+
+# Build outputs
+client/dist/
+dist/
+
+# Uploaded local audio files
+server/uploads/*
+!server/uploads/.gitkeep
+
+# Logs & OS files
+npm-debug.log*
+yarn-debug.log*
+.DS_Store
+Thumbs.db
