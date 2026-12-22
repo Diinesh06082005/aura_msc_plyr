@@ -42,9 +42,12 @@ if (compression) {
     })
   );
 }
+const allowedOrigins = process.env.CLIENT_ORIGIN
+  ? process.env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : null;
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true,
+    origin: allowedOrigins && allowedOrigins.length > 0 ? allowedOrigins : true,
     credentials: true,
   })
 );
@@ -150,8 +153,8 @@ app.use((err, req, res, _next) => {
 });
 
 async function start() {
-  app.listen(PORT, () => {
-    console.log(`Aura MERN Server running on http://localhost:${PORT}`);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Aura MERN Server running on http://0.0.0.0:${PORT}`);
   });
 
   try {
