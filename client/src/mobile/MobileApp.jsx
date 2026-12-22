@@ -260,6 +260,7 @@ export default function MobileApp() {
     setActiveSheet('track');
   };
 
+  const hasMiniPlayer = Boolean(hasAudioSrc && currentTrack && !playerExpanded);
   const filteredLib = getFilteredLibrary();
   const greeting = (() => {
     const h = new Date().getHours();
@@ -308,7 +309,12 @@ export default function MobileApp() {
         </header>
 
         {/* Scrollable Tab Content */}
-        <main className="mob-content" ref={mobContentRef}>
+        <main
+          className={`mob-content${tab === 'ai' ? ' tab-ai' : ''}${
+            hasMiniPlayer ? ' has-mini-player' : ''
+          }`}
+          ref={mobContentRef}
+        >
           {tab === 'home' && (
             <div className="mob-home">
               <h1 className="mob-greeting">{greeting}</h1>
@@ -728,7 +734,7 @@ export default function MobileApp() {
         </main>
 
         {/* Floating Mini Player Pill */}
-        {hasAudioSrc && currentTrack && !playerExpanded && (
+        {hasMiniPlayer && (
           <div className="mob-mini-player" onClick={() => setPlayerExpanded(true)}>
             <div className="mob-mini-progress" style={{ width: `${progressPct}%` }} />
             {artwork ? (
@@ -765,7 +771,7 @@ export default function MobileApp() {
         )}
 
         {/* Mobile Bottom Tab Navigation */}
-        <nav className="mob-tab-bar">
+        <nav className="mob-tab-bar" aria-label="Primary navigation">
           {[
             ['home', 'fa-home', t('home')],
             ['discover', 'fa-compass', t('discover')],
@@ -775,7 +781,9 @@ export default function MobileApp() {
           ].map(([key, icon, label]) => (
             <button
               key={key}
+              type="button"
               className={`mob-tab-btn${tab === key ? ' active' : ''}`}
+              aria-current={tab === key ? 'page' : undefined}
               onClick={() => setTab(key)}
             >
               <i className={`fas ${icon}`} />
@@ -824,7 +832,7 @@ export default function MobileApp() {
             )}
 
             <div className="mob-ps-meta">
-              <div>
+              <div className="mob-ps-meta-text">
                 <h2>{currentTrackMetadata.title || currentTrack.name.replace(/\.[^/.]+$/, '')}</h2>
                 <p>{currentTrackMetadata.artist || currentTrack.artist}</p>
               </div>

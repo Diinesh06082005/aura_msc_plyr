@@ -65,11 +65,23 @@
   display: none;
 }
 
-/* Ensure #root fills viewport identically to original body > .aura-container */
+/* Ensure #root fills visible viewport cleanly on mobile (100dvh prevents URL-bar cutoff) */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 #root {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
   display: flex;
+  overflow: hidden;
 }
 
 /* Formatted AI markdown content inside modal & chat */
