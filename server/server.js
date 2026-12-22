@@ -21,9 +21,14 @@ const youtubeRoutes = require('./routes/youtube');
 const statsRoutes = require('./routes/stats');
 const videoRoutes = require('./routes/videos');
 const mcpRoutes = require('./routes/mcp');
+const {
+  router: oauthRoutes,
+  buildProtectedResourceMetadata,
+  buildAuthorizationServerMetadata,
+} = require('./routes/oauth');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
-const { requireAuth, requireAdmin, requirePermission } = require('./middleware/auth');
+const { requireAuth, requireMcpAuth, requireAdmin, requirePermission } = require('./middleware/auth');
 const { seedDefaultAdmin } = require('./utils/seedAdmin');
 
 const app = express();
@@ -49,6 +54,7 @@ app.use(
   cors({
     origin: allowedOrigins && allowedOrigins.length > 0 ? allowedOrigins : true,
     credentials: true,
+    exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate'],
   })
 );
 app.use(express.json({ limit: '50mb' }));
@@ -117,8 +123,27 @@ app.use('/api/videos', requireDb, (req, res, next) => {
     return requirePermission('canUseVideo')(req, res, next);
   });
 }, videoRoutes);
+// OAuth 2.1 Discovery Metadata (RFC 9728 & RFC 8414) for Gemini / MCP clients
+app.get('/.well-known/oauth-protected-resource', (req, res) => {
+  res.json(buildProtectedResourceMetadata(req, '/mcp'));
+});
+app.get('/.well-known/oauth-protected-resource/mcp', (req, res) => {
+  res.json(buildProtectedResourceMetadata(req, '/mcp'));
+});
+app.get('/.well-known/oauth-protected-resource/api/mcp', (req, res) => {
+  res.json(buildProtectedResourceMetadata(req, '/api/mcp'));
+});
+app.get('/.well-known/oauth-authorization-server', (req, res) => {
+  res.json(buildAuthorizationServerMetadata(req));
+});
+app.get('/.well-known/openid-configuration', (req, res) => {
+  res.json(buildAuthorizationServerMetadata(req));
+});
+app.use('/oauth', requireDb, oauthRoutes);
+
 // STRICT RBAC: Only admins (or users explicitly granted canUseMcp) can access MCP endpoints
-app.use('/api/mcp', requireDb, requireAuth, requirePermission('canUseMcp'), mcpRoutes);
+app.use('/api/mcp', requireDb, requireMcpAuth('/api/mcp'), requirePermission('canUseMcp'), mcpRoutes);
+app.use('/mcp', requireDb, requireMcpAuth('/mcp'), requirePermission('canUseMcp'), mcpRoutes);
 app.use('/api/jamendo', jamendoRoutes);
 app.use('/api/discover', discoverRoutes);
 app.use('/api/youtube', youtubeRoutes);

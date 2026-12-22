@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const { handleJsonRpc, getMetadata } = require('../mcp/mcpServer');
 const eventBus = require('../mcp/eventBus');
@@ -8,7 +9,8 @@ const router = express.Router();
 router.get('/info', (req, res) => {
   res.json({
     ...getMetadata(),
-    endpoint: '/api/mcp',
+    endpoint: '/mcp',
+    legacyEndpoint: '/api/mcp',
     eventsEndpoint: '/api/mcp/events',
     stdioCommand: 'node server/mcp/stdio.js',
     auditLog: eventBus.getAuditLog().slice(0, 20),
@@ -51,19 +53,45 @@ router.get('/events', (req, res) => {
   });
 });
 
-// Standard MCP JSON-RPC 2.0 HTTP endpoint
+// Streamable HTTP: no standalone GET SSE stream on root endpoint
+router.get('/', (req, res) => {
+  res.setHeader('Allow', 'POST, OPTIONS, DELETE');
+  return res.status(405).json({
+    jsonrpc: '2.0',
+    id: null,
+    error: { code: -32000, message: 'Method Not Allowed. Use POST for MCP Streamable HTTP.' },
+  });
+});
+
+// Streamable HTTP: session termination
+router.delete('/', (req, res) => {
+  return res.status(204).end();
+});
+
+// Standard MCP Streamable HTTP JSON-RPC 2.0 endpoint
 router.post('/', async (req, res) => {
   const source = req.headers['x-aura-mcp-source'] === 'ui' ? 'ui' : 'http';
+  const sessionId = req.headers['mcp-session-id'] || crypto.randomUUID();
+
   if (Array.isArray(req.body)) {
     const responses = [];
     for (const item of req.body) {
       const r = await handleJsonRpc(item, { source });
       if (r) responses.push(r);
     }
+    if (responses.length === 0) return res.status(202).end();
+    res.setHeader('Mcp-Session-Id', String(sessionId));
     return res.json(responses);
   }
+
+  if (req.body?.method === 'initialize') {
+    res.setHeader('Mcp-Session-Id', String(sessionId));
+  } else if (req.headers['mcp-session-id']) {
+    res.setHeader('Mcp-Session-Id', String(req.headers['mcp-session-id']));
+  }
+
   const response = await handleJsonRpc(req.body, { source });
-  if (!response) return res.status(204).end();
+  if (!response) return res.status(202).end();
   return res.json(response);
 });
 

@@ -26,7 +26,8 @@ function removeTrackFiles(track) {
   }
 }
 
-const PROTOCOL_VERSION = '2024-11-05';
+const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const PROTOCOL_VERSION = '2025-03-26';
 const SERVER_INFO = {
   name: 'aura-music-mcp',
   version: '1.0.0',
@@ -936,9 +937,13 @@ async function handleJsonRpc(message, { source = 'http' } = {}) {
 
   try {
     switch (method) {
-      case 'initialize':
+      case 'initialize': {
+        const requested = params?.protocolVersion;
+        const negotiated = SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
+          ? requested
+          : PROTOCOL_VERSION;
         return jsonRpcResult(id, {
-          protocolVersion: PROTOCOL_VERSION,
+          protocolVersion: negotiated,
           capabilities: {
             tools: { listChanged: false },
             resources: { listChanged: false },
@@ -946,6 +951,7 @@ async function handleJsonRpc(message, { source = 'http' } = {}) {
           },
           serverInfo: SERVER_INFO,
         });
+      }
 
       case 'ping':
         return jsonRpcResult(id, {});
