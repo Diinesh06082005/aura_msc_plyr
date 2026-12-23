@@ -1,5 +1,28 @@
-const API_BASE = '/api';
+export const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = `${API_ORIGIN}/api`;
 const TOKEN_KEY = 'auraAuthToken';
+
+export function apiUrl(path) {
+  if (!path || typeof path !== 'string') return path;
+  if (!API_ORIGIN) return path;
+  if (path.startsWith('/api/') || path.startsWith('/uploads/') || path === '/api') {
+    return `${API_ORIGIN}${path}`;
+  }
+  return path;
+}
+
+function normalizeMediaUrls(value) {
+  if (!API_ORIGIN || !value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(normalizeMediaUrls);
+  const out = value;
+  if (typeof out.streamUrl === 'string') out.streamUrl = apiUrl(out.streamUrl);
+  if (typeof out.thumbnail === 'string') out.thumbnail = apiUrl(out.thumbnail);
+  if (Array.isArray(out.tracks)) out.tracks = out.tracks.map(normalizeMediaUrls);
+  if (Array.isArray(out.videos)) out.videos = out.videos.map(normalizeMediaUrls);
+  if (out.track && typeof out.track === 'object') out.track = normalizeMediaUrls(out.track);
+  if (out.video && typeof out.video === 'object') out.video = normalizeMediaUrls(out.video);
+  return out;
+}
 
 export function getAuthToken() {
   try {
@@ -46,7 +69,7 @@ async function request(path, options = {}) {
     err.data = data;
     throw err;
   }
-  return data;
+  return normalizeMediaUrls(data);
 }
 
 export const auraApi = {
@@ -215,4 +238,22 @@ export const auraApi = {
       headers: { 'x-aura-mcp-source': 'ui' },
       body: JSON.stringify(payload),
     }),
+
+  // Listen Together & Watch Party
+  getPartyRooms: () => request('/party/rooms'),
+  createPartyRoom: (payload) =>
+    request('/party/rooms', { method: 'POST', body: JSON.stringify(payload || {}) }),
+  getPartyRoom: (code) => request(`/party/rooms/${encodeURIComponent(code)}`),
+  controlPartyRoom: (code, payload) =>
+    request(`/party/rooms/${encodeURIComponent(code)}/control`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  sendPartyChat: (code, payload) =>
+    request(`/party/rooms/${encodeURIComponent(code)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  closePartyRoom: (code) =>
+    request(`/party/rooms/${encodeURIComponent(code)}`, { method: 'DELETE' }),
 };

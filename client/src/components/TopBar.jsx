@@ -6,6 +6,7 @@ import { LANGUAGES } from '../i18n/translations';
 const TITLE_MAP = {
   home: 'Home',
   Video: 'Video Streaming',
+  party: 'Watch & Listen Party',
   jamendo: 'Discover Music',
   stats: 'Listening Stats',
   'ai-assistant': 'AI Assistant',

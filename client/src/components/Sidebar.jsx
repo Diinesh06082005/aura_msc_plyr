@@ -4,6 +4,7 @@ import { useAura } from '../context/AuraContext';
 const MAIN_NAV_ITEMS = [
   { view: 'home', icon: 'fas fa-home', key: 'home' },
   { view: 'Video', icon: 'fab fa-youtube', key: 'video' },
+  { view: 'party', icon: 'fas fa-users', key: 'party', label: 'Party' },
   { view: 'jamendo', icon: 'fas fa-broadcast-tower', key: 'discover' },
   { view: 'stats', icon: 'fas fa-chart-simple', key: 'stats' },
   { view: 'ai-assistant', icon: 'fas fa-robot', key: 'aiAssistant' },
@@ -56,7 +57,7 @@ export default function Sidebar() {
               onClick={(e) => handleNavClick(e, item.view)}
             >
               <i className={item.icon} />
-              <span>{t(item.key)}</span>
+              <span>{item.label || t(item.key)}</span>
             </a>
           ))}
         </nav>

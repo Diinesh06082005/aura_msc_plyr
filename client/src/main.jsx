@@ -10,6 +10,7 @@ import './styles/mcp-view.css';
 import './styles/auth-screen.css';
 import './styles/admin-view.css';
 import './styles/storage-ui.css';
+import './styles/party-view.css';
 import { AuraProvider } from './context/AuraContext';
 import App from './App';
 

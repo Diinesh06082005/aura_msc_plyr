@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { auraApi, getAuthToken, setAuthToken } from '../api/auraApi';
+import { apiUrl, auraApi, getAuthToken, setAuthToken } from '../api/auraApi';
 import {
   buildAuraDspGraph,
   computeSpatialPosition,
@@ -1012,13 +1012,13 @@ export function AuraProvider({ children }) {
             audioUrl = URL.createObjectURL(track.localFile);
             metadata = await readMetadataFromBlob(track.localFile, track.name);
           } else if (track.streamUrl) {
-            audioUrl = track.streamUrl;
+            audioUrl = apiUrl(track.streamUrl);
           } else {
             throw new Error('Audio stream not available.');
           }
         } else if (STREAMING_SOURCES.has(track.source)) {
           if (!track.streamUrl) throw new Error(`${track.source} track is missing a stream URL.`);
-          audioUrl = track.streamUrl;
+          audioUrl = apiUrl(track.streamUrl);
         } else if (track.source === 'drive') {
           if (!googleAccessTokenRef.current) throw new Error('Google Drive disconnected.');
           const res = await fetch(
@@ -2062,7 +2062,7 @@ export function AuraProvider({ children }) {
       try {
         if (track.source === 'local' && track.streamUrl) {
           const a = document.createElement('a');
-          a.href = `/api/tracks/${encodeURIComponent(track.id)}/download`;
+          a.href = apiUrl(`/api/tracks/${encodeURIComponent(track.id)}/download`);
           a.download = track.name;
           document.body.appendChild(a);
           a.click();
@@ -2425,6 +2425,22 @@ export function AuraProvider({ children }) {
     }
   }, [currentTime, duration, settings.playbackRate]);
 
+  const [partyInviteCode, setPartyInviteCode] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const code = new URLSearchParams(window.location.search).get('party') || '';
+      return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    if (authUser && partyInviteCode) {
+      setCurrentView('party');
+    }
+  }, [authUser, partyInviteCode]);
+
   const isAdmin = authUser?.role === 'admin';
   const canUseMcp = Boolean(isAdmin || authUser?.permissions?.canUseMcp);
   const canAccessView = useCallback(
@@ -2433,7 +2449,7 @@ export function AuraProvider({ children }) {
       if (isAdmin) return true;
       if (viewKey === 'admin') return false;
       if (viewKey === 'mcp') return canUseMcp;
-      if (viewKey === 'player') return true;
+      if (viewKey === 'player' || viewKey === 'party') return true;
       if (viewKey === 'ai-assistant' && authUser.permissions?.canUseAi === false) return false;
       if (viewKey === 'Video' && authUser.permissions?.canUseVideo === false) return false;
       if (viewKey === 'jamendo' && authUser.permissions?.canUseDiscover === false) return false;
@@ -2454,7 +2470,7 @@ export function AuraProvider({ children }) {
     }
     let source;
     try {
-      source = new EventSource(`/api/mcp/events?token=${encodeURIComponent(token)}`);
+      source = new EventSource(apiUrl(`/api/mcp/events?token=${encodeURIComponent(token)}`));
     } catch {
       return undefined;
     }
@@ -2632,6 +2648,8 @@ export function AuraProvider({ children }) {
     isAdmin,
     canUseMcp,
     canAccessView,
+    partyInviteCode,
+    setPartyInviteCode,
     login,
     register,
     logout,

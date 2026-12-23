@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { auraApi } from '../api/auraApi';
 import EarbudsPanel from '../components/EarbudsPanel';
+import PartyPanel from '../components/PartyPanel';
 import { formatTime, THEMES, useAura } from '../context/AuraContext';
 import { LANGUAGES } from '../i18n/translations';
 
@@ -82,11 +83,15 @@ export default function MobileApp() {
     setLanguage,
     logout,
     authUser,
+    partyInviteCode,
     t,
     showToast,
   } = useAura();
 
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState(partyInviteCode ? 'party' : 'home');
+  useEffect(() => {
+    if (partyInviteCode) setTab('party');
+  }, [partyInviteCode]);
   const [playerExpanded, setPlayerExpanded] = useState(false);
   const [carMode, setCarMode] = useState(false);
   const [activeSheet, setActiveSheet] = useState(null); // 'earbuds' | 'queue' | 'sleep' | 'track'
@@ -610,6 +615,12 @@ export default function MobileApp() {
             </div>
           )}
 
+          {tab === 'party' && (
+            <div className="mob-party">
+              <PartyPanel compact />
+            </div>
+          )}
+
           {tab === 'profile' && (
             <div className="mob-profile">
               <h1 className="mob-greeting" style={{ fontSize: '1.45rem', marginBottom: '0.85rem' }}>
@@ -824,6 +835,7 @@ export default function MobileApp() {
             ['home', 'fa-home', t('home')],
             ['discover', 'fa-compass', t('discover')],
             ['library', 'fa-layer-group', t('library')],
+            ['party', 'fa-users', 'Party'],
             ['profile', 'fa-user-circle', 'Profile'],
           ].map(([key, icon, label]) => (
             <button

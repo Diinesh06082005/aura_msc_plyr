@@ -21,6 +21,7 @@ const youtubeRoutes = require('./routes/youtube');
 const statsRoutes = require('./routes/stats');
 const videoRoutes = require('./routes/videos');
 const mcpRoutes = require('./routes/mcp');
+const partyRoutes = require('./routes/party');
 const {
   router: oauthRoutes,
   buildProtectedResourceMetadata,
@@ -41,7 +42,13 @@ if (compression) {
     compression({
       filter: (req, res) => {
         // Never buffer/compress SSE streams or binary audio/video range streams
-        if (req.path === '/api/mcp/events' || req.path.endsWith('/stream')) return false;
+        if (
+          req.path === '/api/mcp/events' ||
+          req.path.endsWith('/events') ||
+          req.path.endsWith('/stream')
+        ) {
+          return false;
+        }
         return compression.filter(req, res);
       },
     })
@@ -144,6 +151,8 @@ app.use('/oauth', requireDb, oauthRoutes);
 // STRICT RBAC: Only admins (or users explicitly granted canUseMcp) can access MCP endpoints
 app.use('/api/mcp', requireDb, requireMcpAuth('/api/mcp'), requirePermission('canUseMcp'), mcpRoutes);
 app.use('/mcp', requireDb, requireMcpAuth('/mcp'), requirePermission('canUseMcp'), mcpRoutes);
+// Listen Together & Watch Party (synchronized rooms via SSE — available to all signed-in users)
+app.use('/api/party', requireDb, requireAuth, partyRoutes);
 app.use('/api/jamendo', jamendoRoutes);
 app.use('/api/discover', discoverRoutes);
 app.use('/api/youtube', youtubeRoutes);

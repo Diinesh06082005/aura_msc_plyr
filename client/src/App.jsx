@@ -21,6 +21,7 @@ const ThemeView = lazy(() => import('./views/ThemeView'));
 const AccountView = lazy(() => import('./views/AccountView'));
 const McpView = lazy(() => import('./views/McpView'));
 const AdminView = lazy(() => import('./views/AdminView'));
+const PartyView = lazy(() => import('./views/PartyView'));
 
 function ViewFallback() {
   return (
@@ -129,6 +130,8 @@ export default function App() {
             <p>Administrator access required.</p>
           </div>
         );
+      case 'party':
+        return <PartyView />;
       case 'player':
         return <PlayerView />;
       default:
