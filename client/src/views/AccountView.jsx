@@ -167,9 +167,10 @@ export default function AccountView() {
               <label>Upload Destination</label>
               <select
                 className="aura-select"
-                value={settings.defaultStorageTarget || 'gridfs'}
+                value={settings.defaultStorageTarget || 'device'}
                 onChange={(e) => updateSettings({ defaultStorageTarget: e.target.value })}
               >
+                <option value="device">Device Only (Play locally, no upload)</option>
                 <option value="gridfs">MongoDB Atlas GridFS (Opus Compressed)</option>
                 <option value="drive">Google Drive (15 GB Free Cloud)</option>
                 <option value="local">Local Server Disk (uploads/)</option>

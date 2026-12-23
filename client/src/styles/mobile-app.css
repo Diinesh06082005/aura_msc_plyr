@@ -1115,8 +1115,10 @@
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 2.5px;
+  height: 3px;
+  border-radius: 0 3px 3px 0;
   background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
+  transition: width 0.25s linear;
 }
 
 .mob-mini-art {
@@ -1333,15 +1335,41 @@
 }
 
 .mob-ps-progress {
-  margin: 0.75rem 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.65rem 0;
+  padding: 0.25rem 0;
+}
+
+.mob-ps-progress .bp-seek {
+  display: block;
+  width: 100%;
+  flex: none;
+  height: 6px;
+  margin: 0.35rem 0;
+}
+
+.mob-ps-progress .bp-seek::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+}
+
+.mob-ps-progress .bp-seek::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
 }
 
 .mob-ps-times {
+  width: 100%;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  margin-top: 0.3rem;
 }
 
 .mob-ps-controls {

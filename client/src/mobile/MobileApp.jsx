@@ -66,6 +66,7 @@ export default function MobileApp() {
     deleteTrack,
     downloadTrack,
     uploadLocalFiles,
+    uploadTrackToCloud,
     openAiLyrics,
     openAiInsights,
     setCreatePlaylistModal,
@@ -107,6 +108,7 @@ export default function MobileApp() {
   const [libQuery, setLibQuery] = useState('');
   const [selectedPlaylistName, setSelectedPlaylistName] = useState(null);
   const fileRef = useRef(null);
+  const cloudFileRef = useRef(null);
 
   // Discover tab state
   const [discSource, setDiscSource] = useState('audius');
@@ -502,10 +504,17 @@ export default function MobileApp() {
                 <div style={{ display: 'flex', gap: '0.4rem' }}>
                   <button
                     className="mob-icon-btn"
-                    title="Upload Songs"
+                    title="Import Local Songs (No Upload)"
                     onClick={() => fileRef.current?.click()}
                   >
-                    <i className="fas fa-upload" />
+                    <i className="fas fa-folder-open" />
+                  </button>
+                  <button
+                    className="mob-icon-btn"
+                    title="Upload Music to MongoDB"
+                    onClick={() => cloudFileRef.current?.click()}
+                  >
+                    <i className="fas fa-cloud-arrow-up" />
                   </button>
                   <button
                     className="mob-icon-btn"
@@ -522,7 +531,18 @@ export default function MobileApp() {
                   multiple
                   hidden
                   onChange={(e) => {
-                    uploadLocalFiles(e.target.files);
+                    uploadLocalFiles(e.target.files, { explicitUpload: false });
+                    e.target.value = '';
+                  }}
+                />
+                <input
+                  ref={cloudFileRef}
+                  type="file"
+                  accept="audio/*"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    uploadLocalFiles(e.target.files, { explicitUpload: true, target: 'gridfs' });
                     e.target.value = '';
                   }}
                 />
@@ -907,10 +927,12 @@ export default function MobileApp() {
               <input
                 type="range"
                 min="0"
-                max={duration || 0}
+                max={duration > 0 ? duration : 100}
                 step="0.5"
-                value={currentTime || 0}
+                value={duration > 0 ? Math.min(currentTime || 0, duration) : 0}
+                disabled={!(duration > 0)}
                 onChange={(e) => seek(e.target.value)}
+                onInput={(e) => seek(e.target.value)}
                 style={{ '--seek-pct': `${progressPct}%` }}
                 className="bp-seek"
               />
@@ -1043,6 +1065,11 @@ export default function MobileApp() {
               {activeSheet === 'track' && sheetTrack && (
                 <div className="mob-sheet-list">
                   <h3>{sheetTrack.name.replace(/\.[^/.]+$/, '')}</h3>
+                  {sheetTrack.localFile && (
+                    <button onClick={() => { uploadTrackToCloud(sheetTrack, { target: 'gridfs' }); setActiveSheet(null); }}>
+                      <i className="fas fa-cloud-arrow-up" /> Upload to MongoDB
+                    </button>
+                  )}
                   <button onClick={() => { playNextInQueue(sheetTrack); setActiveSheet(null); }}>
                     <i className="fas fa-forward" /> Play Next
                   </button>

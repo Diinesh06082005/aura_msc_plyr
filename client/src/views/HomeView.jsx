@@ -19,6 +19,7 @@ export default function HomeView() {
     deleteTrack,
     removeTrackFromPlaylist,
     uploadLocalFiles,
+    uploadTrackToCloud,
     setCreatePlaylistModal,
     setEditPlaylistModal,
     setEditTrackModal,
@@ -38,6 +39,7 @@ export default function HomeView() {
   const [sortBy, setSortBy] = useState('added');
   const searchInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const cloudFileInputRef = useRef(null);
 
   useEffect(() => {
     homeSearchFocusRef.current = () => {
@@ -276,15 +278,15 @@ export default function HomeView() {
           <div className="storage-upload-bar">
             <select
               className="storage-chip-select"
-              title="Where to upload & save music"
-              value={settings.defaultStorageTarget || 'gridfs'}
+              title="Cloud upload target (used only when clicking Upload Music)"
+              value={settings.defaultStorageTarget === 'drive' || settings.defaultStorageTarget === 'local' ? settings.defaultStorageTarget : 'gridfs'}
               onChange={(e) => updateSettings({ defaultStorageTarget: e.target.value })}
             >
               <option value="gridfs">☁ Atlas (Opus)</option>
               <option value="drive">▲ Google Drive</option>
-              <option value="local">💻 Local Disk</option>
+              <option value="local">💻 Server Disk</option>
             </select>
-            {(settings.defaultStorageTarget || 'gridfs') === 'gridfs' && (
+            {(settings.defaultStorageTarget || 'gridfs') !== 'drive' && (settings.defaultStorageTarget || 'gridfs') !== 'local' && (
               <select
                 className="storage-chip-select"
                 title="Opus compression quality"
@@ -299,10 +301,19 @@ export default function HomeView() {
             )}
             <button
               id="add-music-btn"
-              className="action-button"
+              className="action-button secondary"
+              title="Import local songs directly without uploading to MongoDB"
               onClick={() => fileInputRef.current?.click()}
             >
-              <i className="fas fa-plus" /> {t('addMusic')}
+              <i className="fas fa-folder-open" /> Import Local
+            </button>
+            <button
+              id="upload-music-btn"
+              className="action-button"
+              title="Upload music files to MongoDB / Cloud"
+              onClick={() => cloudFileInputRef.current?.click()}
+            >
+              <i className="fas fa-cloud-arrow-up" /> Upload Music
             </button>
           </div>
         </div>
@@ -315,7 +326,23 @@ export default function HomeView() {
           accept="audio/*"
           hidden
           onChange={(e) => {
-            uploadLocalFiles(e.target.files);
+            uploadLocalFiles(e.target.files, { explicitUpload: false });
+            e.target.value = '';
+          }}
+        />
+        <input
+          ref={cloudFileInputRef}
+          type="file"
+          id="cloud-file-input"
+          multiple
+          accept="audio/*"
+          hidden
+          onChange={(e) => {
+            const target =
+              settings.defaultStorageTarget === 'drive' || settings.defaultStorageTarget === 'local'
+                ? settings.defaultStorageTarget
+                : 'gridfs';
+            uploadLocalFiles(e.target.files, { explicitUpload: true, target });
             e.target.value = '';
           }}
         />
@@ -386,6 +413,9 @@ export default function HomeView() {
                       {track.storageType === 'drive' && (
                         <span className="storage-pill drive">DRIVE</span>
                       )}
+                      {track.localFile && (
+                        <span className="storage-pill local">LOCAL</span>
+                      )}
                     </div>
                     <div className="track-artist">
                       {track.artist || 'Unknown Artist'}
@@ -411,6 +441,14 @@ export default function HomeView() {
                 </button>
 
                 <div className="track-actions">
+                  {track.localFile && (
+                    <button
+                      title="Upload to MongoDB Atlas"
+                      onClick={() => uploadTrackToCloud(track, { target: 'gridfs' })}
+                    >
+                      <i className="fas fa-cloud-arrow-up" />
+                    </button>
+                  )}
                   <button
                     title="Play Next"
                     onClick={() => playNextInQueue(track)}

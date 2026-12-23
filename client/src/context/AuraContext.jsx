@@ -152,7 +152,7 @@ export const DEFAULT_SETTINGS = {
   monoAudioEnabled: false,
   uiMode: 'auto',
   language: 'en',
-  defaultStorageTarget: 'gridfs',
+  defaultStorageTarget: 'device',
   opusBitrate: '64k',
 };
 
@@ -1382,8 +1382,37 @@ export function AuraProvider({ children }) {
       );
       if (audioFiles.length === 0) return;
 
-      const target = opts.target || settingsRef.current.defaultStorageTarget || 'gridfs';
+      const explicitCloud = Boolean(opts.explicitUpload);
+      const requestedTarget = opts.target || (explicitCloud ? settingsRef.current.defaultStorageTarget : 'device');
+      const target = explicitCloud && requestedTarget === 'device' ? 'gridfs' : requestedTarget;
       const bitrate = opts.bitrate || settingsRef.current.opusBitrate || '64k';
+
+      // Default: keep imported local files directly in the browser (NO auto-upload or compression)
+      if (!explicitCloud || target === 'device') {
+        const newLocal = audioFiles
+          .filter((f) => !library.some((t) => t.name === f.name && (t.localFile || t.source === 'local')))
+          .map((f) => ({
+            id: `local-${Date.now()}-${f.name}-${f.lastModified}`,
+            name: f.name,
+            artist: 'Local Device File',
+            source: 'local',
+            storageType: 'device',
+            localFile: f,
+            size: f.size,
+            playCount: 0,
+          }));
+        if (newLocal.length > 0) {
+          setLibrary((prev) => [...prev, ...newLocal]);
+          setCurrentTracklistSource({ type: 'library', name: 'Library' });
+          showToast(
+            `${newLocal.length} song(s) imported locally (not uploaded to MongoDB). Click Upload to save to cloud.`,
+            'success'
+          );
+        } else {
+          showToast('Selected song(s) are already in your local list.', 'info');
+        }
+        return;
+      }
 
       // Option 1: Upload directly to user's Google Drive (15 GB free)
       if (target === 'drive') {
@@ -1409,7 +1438,7 @@ export function AuraProvider({ children }) {
         return;
       }
 
-      // Option 2 & 3: MongoDB Atlas GridFS (Opus + SHA-256 dedup) or Local Server Disk
+      // Option 2 & 3: Explicit MongoDB Atlas GridFS (Opus + SHA-256 dedup) or Local Server Disk
       if (dbConnected) {
         try {
           if (target === 'gridfs') {
@@ -1446,23 +1475,72 @@ export function AuraProvider({ children }) {
         }
       }
 
-      const newLocal = audioFiles
-        .filter((f) => !library.some((t) => t.name === f.name))
-        .map((f) => ({
-          id: `local-${f.name}-${f.lastModified}`,
-          name: f.name,
-          artist: 'Local File',
-          source: 'local',
-          localFile: f,
-          playCount: 0,
-        }));
-      if (newLocal.length > 0) {
-        setLibrary((prev) => [...prev, ...newLocal]);
-        setCurrentTracklistSource({ type: 'library', name: 'Library' });
-        showToast(`${newLocal.length} new song(s) added locally!`, 'success');
-      }
+      showToast('MongoDB is disconnected. Songs can still be imported locally.', 'error');
     },
     [dbConnected, library, showToast]
+  );
+
+  // Explicitly upload a single device-local track to MongoDB Atlas (or Drive / Server Disk)
+  const uploadTrackToCloud = useCallback(
+    async (track, opts = {}) => {
+      if (!track?.localFile) {
+        showToast('This track is already saved on cloud/server.', 'info');
+        return;
+      }
+      const pref = opts.target || settingsRef.current.defaultStorageTarget;
+      const target = !pref || pref === 'device' ? 'gridfs' : pref;
+      const bitrate = opts.bitrate || settingsRef.current.opusBitrate || '64k';
+
+      if (target === 'drive') {
+        if (!googleAccessTokenRef.current) {
+          showToast('Connect Google Drive in My Account first.', 'error');
+          return;
+        }
+        try {
+          showToast(`Uploading "${track.name}" to Google Drive...`, 'info');
+          const saved = await uploadSingleToGoogleDrive(track.localFile);
+          setLibrary((prev) => prev.map((t) => (t.id === track.id ? saved : t)));
+          setQueue((prev) => prev.map((t) => (t.id === track.id ? saved : t)));
+          showToast(`Saved "${track.name}" to Google Drive!`, 'success');
+        } catch (err) {
+          showToast(`Upload failed: ${err.message}`, 'error');
+        }
+        return;
+      }
+
+      if (!dbConnected) {
+        showToast('MongoDB is disconnected right now.', 'error');
+        return;
+      }
+      try {
+        showToast(
+          bitrate === 'original'
+            ? `Uploading "${track.name}" to MongoDB...`
+            : `Compressing (${bitrate} Opus) & uploading "${track.name}" to MongoDB...`,
+          'info'
+        );
+        const { tracks, summaries } = await auraApi.uploadTracks([track.localFile], { target, bitrate });
+        if (tracks?.[0]) {
+          const uploaded = tracks[0];
+          setLibrary((prev) => prev.map((t) => (t.id === track.id ? uploaded : t)));
+          setQueue((prev) => prev.map((t) => (t.id === track.id ? uploaded : t)));
+          const sum = summaries?.[0];
+          if (target === 'gridfs' && sum) {
+            showToast(
+              sum.deduplicated
+                ? `Duplicate detected — reused Atlas blob!`
+                : `Uploaded "${sum.name}"! ${sum.originalMB}MB → ${sum.storedMB}MB (${sum.savedPercent}% saved)`,
+              'success'
+            );
+          } else {
+            showToast(`Uploaded "${track.name}" to MongoDB!`, 'success');
+          }
+        }
+      } catch (err) {
+        showToast(`Upload failed: ${err.message}`, 'error');
+      }
+    },
+    [dbConnected, showToast]
   );
 
   const addRemoteTrack = useCallback(
@@ -2595,6 +2673,7 @@ export function AuraProvider({ children }) {
     setEqPreset,
     setEqBand,
     uploadLocalFiles,
+    uploadTrackToCloud,
     addRemoteTrack,
     updateTrackMetadata,
     deleteTrack,
