@@ -69,6 +69,7 @@ router.put('/settings', async (req, res, next) => {
       'dynamicIsland',
       'showMessages',
       'visualEffects',
+      'skeletonMode',
       'musicVisualizer',
       'aiDjEnabled',
       'aiFeaturesEnabled',

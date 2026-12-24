@@ -139,6 +139,26 @@ export default function TopBar() {
       </div>
 
       <div className="header-actions" style={{ '--progress-width': `${progressPct}%` }}>
+        <button
+          type="button"
+          className={`status-icon skel-toggle-btn${settings.skeletonMode ? ' active' : ''}`}
+          title={
+            settings.skeletonMode
+              ? 'Skeleton / Lite Mode ON (click for full graphics)'
+              : 'Enable Skeleton / Lite Mode (faster, less graphics)'
+          }
+          onClick={() => {
+            const next = !settings.skeletonMode;
+            updateSettings({ skeletonMode: next });
+            showToast(
+              next ? 'Skeleton Mode ON — fast flat graphics enabled.' : 'Full graphics restored.',
+              'info'
+            );
+          }}
+        >
+          <i className="fas fa-bolt" />
+        </button>
+
         <div className="lang-topbar-wrap" ref={langWrapRef}>
           <button
             className="status-icon lang-pill"

@@ -15,6 +15,7 @@ const settingsSchema = new mongoose.Schema(
     dynamicIsland: { type: Boolean, default: true },
     showMessages: { type: Boolean, default: true },
     visualEffects: { type: Boolean, default: true },
+    skeletonMode: { type: Boolean, default: false },
     musicVisualizer: { type: Boolean, default: true },
     aiDjEnabled: { type: Boolean, default: false },
     aiFeaturesEnabled: { type: Boolean, default: true },
@@ -48,7 +49,7 @@ const settingsSchema = new mongoose.Schema(
     monoAudioEnabled: { type: Boolean, default: false },
     uiMode: { type: String, enum: ['auto', 'desktop', 'mobile'], default: 'auto' },
     language: { type: String, default: 'en' },
-    defaultStorageTarget: { type: String, enum: ['gridfs', 'drive', 'local'], default: 'gridfs' },
+    defaultStorageTarget: { type: String, enum: ['device', 'gridfs', 'drive', 'local'], default: 'device' },
     opusBitrate: { type: String, enum: ['48k', '64k', '96k', 'original'], default: '64k' },
   },
   { _id: false }

@@ -119,6 +119,7 @@ export const DEFAULT_SETTINGS = {
   dynamicIsland: true,
   showMessages: true,
   visualEffects: true,
+  skeletonMode: false,
   musicVisualizer: true,
   aiDjEnabled: false,
   aiFeaturesEnabled: true,
@@ -226,7 +227,14 @@ export function AuraProvider({ children }) {
     picture: null,
   });
 
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState(() => {
+    try {
+      const savedSkel = localStorage.getItem('auraSkeletonMode') === '1';
+      return { ...DEFAULT_SETTINGS, skeletonMode: savedSkel };
+    } catch {
+      return DEFAULT_SETTINGS;
+    }
+  });
   const [showClock, setShowClock] = useState(false);
   const appStartTimeRef = useRef(Date.now());
 
@@ -437,7 +445,15 @@ export function AuraProvider({ children }) {
       root.style.removeProperty('--glass-border');
       document.body.classList.add(themeClass);
     }
-    document.body.classList.toggle('performance-mode', !settings.visualEffects);
+    const isSkeleton = Boolean(settings.skeletonMode);
+    document.documentElement.classList.toggle('skeleton-mode', isSkeleton);
+    document.body.classList.toggle('skeleton-mode', isSkeleton);
+    document.body.classList.toggle('performance-mode', !settings.visualEffects || isSkeleton);
+    try {
+      localStorage.setItem('auraSkeletonMode', isSkeleton ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
     root.style.setProperty('--animation-speed-multiplier', String(settings.animationSpeed ?? 1));
     root.style.setProperty('--color-intensity', `${settings.colorIntensity ?? 100}%`);
   }, [settings]);

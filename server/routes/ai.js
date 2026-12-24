@@ -169,7 +169,15 @@ router.post('/playlist', async (req, res, next) => {
       return res.status(502).json({ error: 'AI did not return a valid playlist format.' });
     }
 
-    const suggestions = JSON.parse(jsonMatch[0]);
+    let suggestions;
+    try {
+      suggestions = JSON.parse(jsonMatch[0]);
+    } catch {
+      return res.status(502).json({ error: 'AI returned malformed playlist JSON. Please try again.' });
+    }
+    if (!Array.isArray(suggestions) || suggestions.length === 0) {
+      return res.status(502).json({ error: 'AI did not return a valid list of songs.' });
+    }
     const library = await Track.find().lean();
     const foundTrackIds = [];
     const notFound = [];

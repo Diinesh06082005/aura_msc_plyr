@@ -11,6 +11,7 @@ import './styles/auth-screen.css';
 import './styles/admin-view.css';
 import './styles/storage-ui.css';
 import './styles/party-view.css';
+import './styles/skeleton-mode.css';
 import { AuraProvider } from './context/AuraContext';
 import { PartyProvider } from './context/PartyContext';
 import App from './App';

@@ -142,6 +142,25 @@ export default function ControlsView() {
 
         <h3 className="settings-section-title">Performance &amp; Appearance</h3>
         <div className="setting-row">
+          <span>
+            <i className="fas fa-bolt" style={{ marginRight: 6, color: 'var(--primary-color)' }} />
+            Skeleton / Lite Mode (Fast)
+          </span>
+          <label className="toggle-switch">
+            <input
+              type="checkbox"
+              id="toggle-skeleton-mode"
+              checked={Boolean(settings.skeletonMode)}
+              onChange={toggle('skeletonMode')}
+            />
+            <span className="slider" />
+          </label>
+          <small>
+            Strips blurs, glows, shadows, canvas visualizer, and animations for maximum speed and
+            instant loading on low-end devices. Saved immediately on this device.
+          </small>
+        </div>
+        <div className="setting-row">
           <span>App Title Glow Effect</span>
           <label className="toggle-switch">
             <input

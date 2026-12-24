@@ -75,7 +75,13 @@ export default function PlayerView() {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
-    if (!isPlaying || !settings.musicVisualizer || !analyserRef.current) {
+    if (
+      !isPlaying ||
+      !settings.musicVisualizer ||
+      settings.skeletonMode ||
+      !settings.visualEffects ||
+      !analyserRef.current
+    ) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       return undefined;
     }
@@ -121,7 +127,7 @@ export default function PlayerView() {
 
     draw();
     return () => cancelAnimationFrame(frameId);
-  }, [isPlaying, settings.musicVisualizer, analyserRef]);
+  }, [isPlaying, settings.musicVisualizer, settings.skeletonMode, settings.visualEffects, analyserRef]);
 
   useEffect(() => {
     currentQueueItemRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });

@@ -293,6 +293,21 @@ export default function MobileApp() {
           </div>
           <div className="mob-header-actions">
             <button
+              type="button"
+              className={`mob-icon-btn${settings.skeletonMode ? ' skel-active' : ''}`}
+              title={settings.skeletonMode ? 'Skeleton Mode ON' : 'Enable Skeleton / Lite Mode'}
+              onClick={() => {
+                const next = !settings.skeletonMode;
+                updateSettings({ skeletonMode: next });
+                showToast(
+                  next ? 'Skeleton Mode ON — low graphics, fast mode.' : 'Full graphics restored.',
+                  'info'
+                );
+              }}
+            >
+              <i className="fas fa-bolt" />
+            </button>
+            <button
               className="mob-icon-btn"
               title="Earbuds Hub"
               onClick={() => setActiveSheet('earbuds')}
@@ -486,7 +501,11 @@ export default function MobileApp() {
               </div>
 
               {discLoading ? (
-                <div className="loading-spinner" style={{ margin: '3rem auto' }} />
+                <div className="skel-grid" aria-label="Loading tracks">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="skel-box skel-card" />
+                  ))}
+                </div>
               ) : discResults.length === 0 ? (
                 <p className="qd-empty" style={{ textAlign: 'center', padding: '2rem 0' }}>
                   No tracks found on {discSource}.
@@ -801,6 +820,35 @@ export default function MobileApp() {
                 Earbuds &amp; Spatial Audio
               </h2>
               <EarbudsPanel inline />
+
+              {/* Skeleton / Lite Performance Mode */}
+              <div className={`mob-skel-card${settings.skeletonMode ? ' active' : ''}`}>
+                <div className="mob-skel-info">
+                  <strong>
+                    <i className="fas fa-bolt" /> Skeleton / Lite Mode
+                  </strong>
+                  <small>
+                    Removes blur, shadows, animations &amp; visualizer so Aura loads and runs much
+                    faster.
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className={`mob-skel-switch${settings.skeletonMode ? ' on' : ''}`}
+                  onClick={() => {
+                    const next = !settings.skeletonMode;
+                    updateSettings({ skeletonMode: next });
+                    showToast(
+                      next
+                        ? 'Skeleton Mode ON — maximum speed.'
+                        : 'Full graphics restored.',
+                      'info'
+                    );
+                  }}
+                >
+                  {settings.skeletonMode ? 'ON' : 'OFF'}
+                </button>
+              </div>
 
               {/* Interface & Actions */}
               <h2 className="mob-section-title" style={{ marginTop: '1.2rem' }}>Interface</h2>

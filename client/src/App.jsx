@@ -26,8 +26,17 @@ const PartyView = lazy(() => import('./views/PartyView'));
 
 function ViewFallback() {
   return (
-    <div className="empty-state" style={{ minHeight: '260px' }}>
-      <div className="loading-spinner" />
+    <div className="skel-view" aria-label="Loading view">
+      <div className="skel-box skel-header" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="skel-row">
+          <div className="skel-box skel-thumb" />
+          <div className="skel-lines">
+            <div className="skel-box skel-line" />
+            <div className="skel-box skel-line short" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

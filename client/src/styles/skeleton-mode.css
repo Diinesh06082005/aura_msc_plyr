@@ -1,0 +1,255 @@
+/* ================================================================
+   SKELETON / LITE PERFORMANCE MODE & INSTANT LOADING PLACEHOLDERS
+   Dramatically cuts GPU/CPU usage (blurs, shadows, animations, canvas)
+   so Aura loads and responds fast on low-end phones & slow networks.
+   ================================================================ */
+
+html.skeleton-mode,
+body.skeleton-mode {
+  background: #0d0e16 !important;
+  color: #f0f2f8 !important;
+}
+
+/* Strip expensive GPU compositing everywhere */
+html.skeleton-mode *,
+body.skeleton-mode *,
+body.performance-mode .mob-tab-bar,
+body.performance-mode .mob-mini-player,
+body.performance-mode .earbuds-panel,
+body.performance-mode .spatial-popover,
+body.performance-mode .bottom-player,
+body.performance-mode .auth-shell,
+body.performance-mode .party-autoplay-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.skeleton-mode *,
+body.skeleton-mode * {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+/* Hide heavy decorative layers */
+html.skeleton-mode #custom-bg,
+html.skeleton-mode #background-gradient,
+body.skeleton-mode #custom-bg,
+body.skeleton-mode #background-gradient,
+body.skeleton-mode .auth-orb,
+body.skeleton-mode .auth-float-note,
+body.skeleton-mode .party-floating-layer,
+body.skeleton-mode .aura-screen-container.player-active::before,
+body.skeleton-mode #visualizer-canvas,
+body.performance-mode #background-gradient,
+body.performance-mode .auth-orb,
+body.performance-mode .auth-float-note {
+  display: none !important;
+}
+
+/* Crisp flat dark wireframe surfaces */
+body.skeleton-mode .sidebar,
+body.skeleton-mode .nav-card,
+body.skeleton-mode .top-bar,
+body.skeleton-mode .bottom-player,
+body.skeleton-mode .aura-screen-container,
+body.skeleton-mode .modal-content,
+body.skeleton-mode .earbuds-panel,
+body.skeleton-mode .spatial-popover,
+body.skeleton-mode .party-card,
+body.skeleton-mode .party-room-header,
+body.skeleton-mode .party-stage,
+body.skeleton-mode .party-transport,
+body.skeleton-mode .party-picker,
+body.skeleton-mode .party-members-card,
+body.skeleton-mode .party-chat-card,
+body.skeleton-mode .mob-header,
+body.skeleton-mode .mob-tab-bar,
+body.skeleton-mode .mob-mini-player,
+body.skeleton-mode .mob-sheet,
+body.skeleton-mode .mob-profile-card,
+body.skeleton-mode .mob-quick-card,
+body.skeleton-mode .mob-disc-card,
+body.skeleton-mode .account-profile-card,
+body.skeleton-mode .account-backend-card,
+body.skeleton-mode .auth-shell,
+body.skeleton-mode .toast {
+  background: #141622 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+body.skeleton-mode .mobile-frame {
+  background: #0d0e16 !important;
+}
+
+body.skeleton-mode .mob-player-sheet {
+  background: #0d0e16 !important;
+}
+
+/* Flatten heavy gradients on buttons/cards to crisp solid colors */
+body.skeleton-mode .action-button,
+body.skeleton-mode .party-btn.primary,
+body.skeleton-mode .mob-pill.active,
+body.skeleton-mode .mob-tab-btn.active {
+  background-image: none !important;
+}
+
+body.skeleton-mode .action-button,
+body.skeleton-mode .party-btn.primary,
+body.skeleton-mode .mob-pill.active {
+  background-color: var(--primary-color) !important;
+  color: #0b0c12 !important;
+}
+
+body.skeleton-mode .mob-logo,
+body.skeleton-mode .sidebar > h1 {
+  background: none !important;
+  -webkit-text-fill-color: var(--primary-color) !important;
+  color: var(--primary-color) !important;
+}
+
+/* Quick Skeleton toggle active state */
+.skel-toggle-btn.active,
+.mob-icon-btn.skel-active {
+  background: var(--primary-color) !important;
+  color: #0b0c12 !important;
+  border-color: var(--primary-color) !important;
+}
+
+/* Mobile Profile Skeleton Mode Toggle Card */
+.mob-skel-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 0.85rem 0.95rem;
+  margin-top: 0.85rem;
+  color: var(--text-primary);
+}
+
+.mob-skel-card.active {
+  border-color: var(--primary-color);
+  background: #141622;
+}
+
+.mob-skel-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.mob-skel-info strong {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.mob-skel-info small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-top: 0.18rem;
+  line-height: 1.35;
+}
+
+.mob-skel-switch {
+  flex-shrink: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+
+.mob-skel-switch.on {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #0b0c12;
+}
+
+/* ================================================================
+   LIGHTWEIGHT SKELETON LOADING PLACEHOLDERS
+   (Zero-blur, minimal repaint wireframe boxes while views/tracks load)
+   ================================================================ */
+
+.skel-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  width: 100%;
+}
+
+.skel-box {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.skel-header {
+  height: 36px;
+  width: min(280px, 65%);
+}
+
+.skel-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.skel-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.skel-lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.skel-line {
+  height: 12px;
+  width: 72%;
+  border-radius: 6px;
+}
+
+.skel-line.short {
+  height: 10px;
+  width: 42%;
+}
+
+.skel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.skel-card {
+  aspect-ratio: 0.92;
+  border-radius: 14px;
+}
+
+/* Subtle pulse ONLY when NOT in skeleton-mode */
+body:not(.skeleton-mode) .skel-box {
+  animation: skelPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skelPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
