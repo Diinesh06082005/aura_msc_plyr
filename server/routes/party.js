@@ -255,11 +255,11 @@ router.get('/ping', (_req, res) => {
   res.json({ serverTime: Date.now() });
 });
 
-// List active public rooms (plus any private room owned by / joined by requester)
+// List ONLY rooms the requester hosts or is currently in (rooms are never exposed to other users; join with code/invite only)
 router.get('/rooms', (req, res) => {
   const userId = req.user._id.toString();
   const list = Array.from(rooms.values())
-    .filter((r) => !r.isPrivate || r.hostId === userId || req.user.role === 'admin' || isRoomMember(r, userId))
+    .filter((r) => r.hostId === userId || isRoomMember(r, userId))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((r) => serializeRoom(r, false));
   res.json({ rooms: list, serverTime: Date.now() });
@@ -271,7 +271,7 @@ router.post('/rooms', (req, res) => {
     String(req.body?.name || '').trim().slice(0, 60) ||
     `${req.user.displayName || req.user.username}'s Room`;
   const allowGuestControl = req.body?.allowGuestControl !== false;
-  const isPrivate = Boolean(req.body?.isPrivate);
+  const isPrivate = req.body?.isPrivate !== false;
   const passcodeHash = hashPasscode(req.body?.passcode);
   const code = generateCode();
   const now = Date.now();

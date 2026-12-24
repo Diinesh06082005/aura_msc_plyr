@@ -64,7 +64,7 @@ export default function PartyPanel({ compact = false }) {
   // Lobby form state
   const [roomNameInput, setRoomNameInput] = useState('');
   const [allowGuestControl, setAllowGuestControl] = useState(true);
-  const [isPrivate, setIsPrivate] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(true);
   const [createPasscode, setCreatePasscode] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [joinPasscodeInput, setJoinPasscodeInput] = useState('');
@@ -296,7 +296,7 @@ export default function PartyPanel({ compact = false }) {
                   checked={isPrivate}
                   onChange={(e) => setIsPrivate(e.target.checked)}
                 />
-                <span>Private room (hidden from lobby list)</span>
+                <span>Private room (join by code / invite only)</span>
               </label>
             </div>
             <input
@@ -367,11 +367,11 @@ export default function PartyPanel({ compact = false }) {
           </div>
         </div>
 
-        {/* Active Rooms */}
+        {/* Your Rooms (private — other users must join with code or invite link) */}
         <div className="party-rooms-section">
           <div className="party-section-head">
             <h3>
-              <i className="fas fa-signal" /> Active Rooms ({rooms.length})
+              <i className="fas fa-lock" /> Your Rooms ({rooms.length})
             </h3>
             <button type="button" className="party-btn ghost small" onClick={loadRooms}>
               <i className={`fas fa-rotate${loadingRooms ? ' fa-spin' : ''}`} /> Refresh
@@ -380,8 +380,8 @@ export default function PartyPanel({ compact = false }) {
 
           {rooms.length === 0 ? (
             <div className="party-empty">
-              <i className="fas fa-compact-disc" />
-              <p>No active rooms right now. Create one and share the invite link!</p>
+              <i className="fas fa-lock" />
+              <p>Rooms are private — other users can only join using your room code or invite link.</p>
             </div>
           ) : (
             <div className="party-room-list">
