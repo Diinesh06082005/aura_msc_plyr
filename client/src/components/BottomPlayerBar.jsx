@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatTime, useAura } from '../context/AuraContext';
+import { useParty } from '../context/PartyContext';
 
 export default function BottomPlayerBar() {
   const {
@@ -34,6 +35,7 @@ export default function BottomPlayerBar() {
     settings,
     toggleSpatialAudio,
   } = useAura();
+  const { room: activePartyRoom, shareCurrentTrackToRoom } = useParty();
 
   if (!hasAudioSrc || currentIndex < 0 || !queue[currentIndex]) {
     return null;
@@ -168,6 +170,17 @@ export default function BottomPlayerBar() {
           onClick={toggleSpatialAudio}
         >
           <i className="fas fa-cube" />
+        </button>
+        <button
+          className={`bp-icon-btn${activePartyRoom ? ' active' : ''}`}
+          title={
+            activePartyRoom
+              ? `Share current song to room ${activePartyRoom.code}`
+              : 'Listen Together — start a synced room with this song'
+          }
+          onClick={shareCurrentTrackToRoom}
+        >
+          <i className="fas fa-users" />
         </button>
         <button
           className={`bp-icon-btn${queueDrawerOpen ? ' active' : ''}`}

@@ -12,12 +12,15 @@ import './styles/admin-view.css';
 import './styles/storage-ui.css';
 import './styles/party-view.css';
 import { AuraProvider } from './context/AuraContext';
+import { PartyProvider } from './context/PartyContext';
 import App from './App';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AuraProvider>
-      <App />
+      <PartyProvider>
+        <App />
+      </PartyProvider>
     </AuraProvider>
   </React.StrictMode>
 );

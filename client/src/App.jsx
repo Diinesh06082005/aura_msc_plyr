@@ -5,6 +5,7 @@ import TopBar from './components/TopBar';
 import ToastContainer from './components/ToastContainer';
 import Modals from './components/Modals';
 import BottomPlayerBar from './components/BottomPlayerBar';
+import PartyMiniBar from './components/PartyMiniBar';
 import QueueDrawer from './components/QueueDrawer';
 import AuthScreen from './views/AuthScreen';
 import HomeView from './views/HomeView';
@@ -200,6 +201,7 @@ export default function App() {
             <QueueDrawer />
           </div>
           <BottomPlayerBar />
+          <PartyMiniBar />
         </div>
       )}
 

@@ -1,219 +1,95 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiUrl, auraApi, getAuthToken } from '../api/auraApi';
+import React, { useEffect, useRef, useState } from 'react';
+import { apiUrl, auraApi } from '../api/auraApi';
 import { formatTime, useAura } from '../context/AuraContext';
+import { extractYtId, useParty } from '../context/PartyContext';
 
 const REACTIONS = ['🔥', '❤️', '🎵', '👏', '😂', '✨'];
-
-function extractYtId(input) {
-  const str = String(input || '').trim();
-  if (!str) return null;
-  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
-  try {
-    const u = new URL(str);
-    if (u.hostname === 'youtu.be') return u.pathname.slice(1).slice(0, 11);
-    if (u.hostname.includes('youtube.com')) {
-      const v = u.searchParams.get('v');
-      if (v) return v.slice(0, 11);
-      const m = /\/(?:embed|shorts|v)\/([a-zA-Z0-9_-]{11})/.exec(u.pathname);
-      if (m) return m[1];
-    }
-  } catch {
-    // fallback regex
-  }
-  const m = /(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/.exec(str);
-  return m ? m[1] : null;
-}
-
-function makeClientId() {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
-  return `cli-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
+const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 
 export default function PartyPanel({ compact = false }) {
+  const { authUser, library, dbConnected, showToast } = useAura();
   const {
-    authUser,
-    library,
-    queue,
-    currentIndex,
-    currentTrackMetadata,
-    currentTime: auraCurrentTime,
-    audioRef,
-    dbConnected,
-    partyInviteCode,
-    setPartyInviteCode,
-    showToast,
-  } = useAura();
+    rooms,
+    loadingRooms,
+    loadRooms,
+    room,
+    connected,
+    reconnecting,
+    messages,
+    floatingReactions,
+    autoplayBlocked,
+    busyAction,
+    passcodePrompt,
+    setPasscodePrompt,
+    mediaTime,
+    setMediaTime,
+    mediaDur,
+    setMediaDur,
+    localVolume,
+    setLocalVolume,
+    setSeeking,
+    rttMs,
+    driftMs,
+    syncStatus,
+    myUserId,
+    isHost,
+    canControl,
+    currentAuraTrack,
+    joinRoomByCode,
+    createRoom,
+    disconnectRoom,
+    sendControl,
+    shareTrackToParty,
+    shareAudioItemToParty,
+    shareVideoToParty,
+    shareYouTubeToParty,
+    handlePlayPause,
+    handleSeek,
+    handleSetRate,
+    handleNext,
+    handlePrev,
+    handleCycleLoop,
+    handleForceResync,
+    handleSendChat,
+    handleReaction,
+    handleCloseRoom,
+    registerVideoEl,
+    registerYtContainer,
+    handleMediaEnded,
+    remoteGuardRef,
+    partyVideoRef,
+    applySyncToMedia,
+  } = useParty();
 
-  // Lobby state
-  const [rooms, setRooms] = useState([]);
-  const [loadingRooms, setLoadingRooms] = useState(false);
+  // Lobby form state
   const [roomNameInput, setRoomNameInput] = useState('');
   const [allowGuestControl, setAllowGuestControl] = useState(true);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [createPasscode, setCreatePasscode] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [busyAction, setBusyAction] = useState(false);
+  const [joinPasscodeInput, setJoinPasscodeInput] = useState('');
 
-  // Active room state
-  const [room, setRoom] = useState(null);
-  const [connected, setConnected] = useState(false);
-  const [messages, setMessages] = useState([]);
+  // Room UI state
   const [chatText, setChatText] = useState('');
-  const [floatingReactions, setFloatingReactions] = useState([]);
-  const [pickerTab, setPickerTab] = useState('songs'); // 'songs' | 'videos' | 'youtube'
+  const [sideTab, setSideTab] = useState('chat'); // 'chat' | 'queue'
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPasscode, setSettingsPasscode] = useState('');
+  const [pickerTab, setPickerTab] = useState('songs'); // 'songs' | 'discover' | 'videos' | 'youtube'
   const [songQuery, setSongQuery] = useState('');
+  const [discoverSource, setDiscoverSource] = useState('audius');
+  const [discoverQuery, setDiscoverQuery] = useState('');
+  const [discoverResults, setDiscoverResults] = useState([]);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
   const [localVideos, setLocalVideos] = useState([]);
   const [ytInput, setYtInput] = useState('');
   const [ytSearchResults, setYtSearchResults] = useState([]);
   const [ytSearching, setYtSearching] = useState(false);
-  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
-  // Synced playback state
-  const [mediaTime, setMediaTime] = useState(0);
-  const [mediaDur, setMediaDur] = useState(0);
-  const [localVolume, setLocalVolume] = useState(0.9);
-  const [seeking, setSeeking] = useState(false);
-
-  const clientIdRef = useRef(makeClientId());
-  const eventSourceRef = useRef(null);
-  const clockOffsetRef = useRef(0); // serverTime - clientNow
-  const roomRef = useRef(null);
-  const remoteGuardRef = useRef(false);
-  const partyAudioRef = useRef(null);
-  const partyVideoRef = useRef(null);
-  const ytContainerRef = useRef(null);
-  const ytPlayerObjRef = useRef(null);
-  const ytReadyRef = useRef(false);
-  const ytVideoIdRef = useRef(null);
   const chatEndRef = useRef(null);
+  const videoElRef = useRef(null);
+  const ytContainerRef = useRef(null);
 
-  useEffect(() => {
-    roomRef.current = room;
-  }, [room]);
-
-  const currentAuraTrack = currentIndex > -1 ? queue[currentIndex] : null;
-  const myUserId = authUser?.id || authUser?._id || '';
-  const isHost = Boolean(room && (room.hostId === myUserId || authUser?.role === 'admin'));
-  const canControl = Boolean(room && (isHost || room.allowGuestControl));
-
-  const getSyncedTarget = useCallback((r) => {
-    if (!r || r.mediaType === 'none') return 0;
-    const serverNow = Date.now() + clockOffsetRef.current;
-    const base = Number(r.position) || 0;
-    if (!r.isPlaying) return Math.max(0, base);
-    const elapsed = Math.max(0, (serverNow - (r.updatedAt || serverNow)) / 1000);
-    const target = base + elapsed * (Number(r.playbackRate) || 1);
-    const dur = Number(r.media?.duration) || 0;
-    return dur > 0 ? Math.min(dur, target) : target;
-  }, []);
-
-  const pauseGlobalAura = useCallback(() => {
-    try {
-      if (audioRef?.current && !audioRef.current.paused) {
-        audioRef.current.pause();
-      }
-    } catch {
-      // ignore
-    }
-  }, [audioRef]);
-
-  const spawnReaction = useCallback((emoji, sender) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const left = 12 + Math.random() * 76;
-    setFloatingReactions((prev) => [...prev.slice(-14), { id, emoji, sender, left }]);
-    setTimeout(() => {
-      setFloatingReactions((prev) => prev.filter((r) => r.id !== id));
-    }, 2600);
-  }, []);
-
-  const applySyncToMedia = useCallback(
-    (r, forceSeek = false) => {
-      if (!r || r.mediaType === 'none' || !r.media) return;
-      const target = getSyncedTarget(r);
-      remoteGuardRef.current = true;
-      setTimeout(() => {
-        remoteGuardRef.current = false;
-      }, 650);
-
-      if (r.mediaType === 'audio' && partyAudioRef.current) {
-        const el = partyAudioRef.current;
-        el.volume = localVolume;
-        const rate = Number(r.playbackRate) || 1;
-        if (Math.abs(el.playbackRate - rate) > 0.05) el.playbackRate = rate;
-        if (forceSeek || Math.abs((el.currentTime || 0) - target) > 2.2) {
-          try {
-            if (isFinite(target)) el.currentTime = target;
-          } catch {
-            // metadata not ready yet
-          }
-        }
-        if (r.isPlaying) {
-          pauseGlobalAura();
-          el.play()
-            .then(() => setAutoplayBlocked(false))
-            .catch(() => setAutoplayBlocked(true));
-        } else {
-          el.pause();
-          setAutoplayBlocked(false);
-        }
-        setMediaTime(target);
-      } else if (r.mediaType === 'video-local' && partyVideoRef.current) {
-        const el = partyVideoRef.current;
-        el.volume = localVolume;
-        const rate = Number(r.playbackRate) || 1;
-        if (Math.abs(el.playbackRate - rate) > 0.05) el.playbackRate = rate;
-        if (forceSeek || Math.abs((el.currentTime || 0) - target) > 2.2) {
-          try {
-            if (isFinite(target)) el.currentTime = target;
-          } catch {
-            // ignore
-          }
-        }
-        if (r.isPlaying) {
-          pauseGlobalAura();
-          el.play()
-            .then(() => setAutoplayBlocked(false))
-            .catch(() => setAutoplayBlocked(true));
-        } else {
-          el.pause();
-          setAutoplayBlocked(false);
-        }
-        setMediaTime(target);
-      } else if (r.mediaType === 'video-youtube' && ytPlayerObjRef.current && ytReadyRef.current) {
-        const p = ytPlayerObjRef.current;
-        try {
-          p.setVolume(Math.round(localVolume * 100));
-          const cur = Number(p.getCurrentTime?.() || 0);
-          if (forceSeek || Math.abs(cur - target) > 2.6) {
-            p.seekTo?.(target, true);
-          }
-          if (r.isPlaying) {
-            pauseGlobalAura();
-            p.playVideo?.();
-          } else {
-            p.pauseVideo?.();
-          }
-          setAutoplayBlocked(false);
-        } catch {
-          // ignore YT state errors
-        }
-      }
-    },
-    [getSyncedTarget, localVolume, pauseGlobalAura]
-  );
-
-  // Refresh lobby rooms
-  const loadRooms = useCallback(async () => {
-    if (!dbConnected) return;
-    setLoadingRooms(true);
-    try {
-      const data = await auraApi.getPartyRooms();
-      setRooms(data.rooms || []);
-    } catch {
-      setRooms([]);
-    } finally {
-      setLoadingRooms(false);
-    }
-  }, [dbConnected]);
-
+  // Refresh lobby rooms periodically while in lobby
   useEffect(() => {
     if (!room) {
       loadRooms();
@@ -223,7 +99,7 @@ export default function PartyPanel({ compact = false }) {
     return undefined;
   }, [room, loadRooms]);
 
-  // Load local videos when entering room or opening videos tab
+  // Load local videos when entering room
   useEffect(() => {
     if (!room || !dbConnected) return;
     auraApi
@@ -232,399 +108,46 @@ export default function PartyPanel({ compact = false }) {
       .catch(() => {});
   }, [room?.code, dbConnected]);
 
-  // Disconnect helper
-  const disconnectRoom = useCallback(
-    (clearUrl = true) => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
-      if (ytPlayerObjRef.current) {
-        try {
-          ytPlayerObjRef.current.destroy();
-        } catch {
-          // ignore
-        }
-        ytPlayerObjRef.current = null;
-        ytReadyRef.current = false;
-        ytVideoIdRef.current = null;
-      }
-      setRoom(null);
-      setConnected(false);
-      setMessages([]);
-      setAutoplayBlocked(false);
-      setMediaTime(0);
-      setMediaDur(0);
-      if (clearUrl && typeof window !== 'undefined') {
-        const u = new URL(window.location.href);
-        if (u.searchParams.has('party')) {
-          u.searchParams.delete('party');
-          window.history.replaceState({}, '', u.pathname + u.search + u.hash);
-        }
-      }
-    },
-    []
-  );
-
-  useEffect(() => () => disconnectRoom(false), [disconnectRoom]);
-
-  // Connect to room SSE
-  const joinRoomByCode = useCallback(
-    async (rawCode) => {
-      const code = String(rawCode || '')
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, '');
-      if (!code) {
-        showToast('Enter a room code to join.', 'error');
-        return;
-      }
-      setBusyAction(true);
-      try {
-        const { room: initial } = await auraApi.getPartyRoom(code);
-        if (initial.serverTime) {
-          clockOffsetRef.current = initial.serverTime - Date.now();
-        }
-        disconnectRoom(false);
-        setRoom(initial);
-        setMessages(initial.messages || []);
-        setJoinCodeInput('');
-
-        if (typeof window !== 'undefined') {
-          const u = new URL(window.location.href);
-          u.searchParams.set('party', initial.code);
-          window.history.replaceState({}, '', u.pathname + u.search + u.hash);
-        }
-
-        const token = getAuthToken();
-        const url = apiUrl(
-          `/api/party/rooms/${encodeURIComponent(initial.code)}/events?token=${encodeURIComponent(
-            token
-          )}&clientId=${encodeURIComponent(clientIdRef.current)}`
-        );
-        const source = new EventSource(url);
-        eventSourceRef.current = source;
-
-        source.addEventListener('snapshot', (evt) => {
-          try {
-            const snap = JSON.parse(evt.data);
-            if (snap.serverTime) clockOffsetRef.current = snap.serverTime - Date.now();
-            setRoom(snap);
-            if (Array.isArray(snap.messages)) setMessages(snap.messages);
-            setConnected(true);
-            setTimeout(() => applySyncToMedia(snap, true), 180);
-          } catch {
-            // ignore malformed
-          }
-        });
-
-        source.addEventListener('members', (evt) => {
-          try {
-            const data = JSON.parse(evt.data);
-            setRoom((prev) =>
-              prev ? { ...prev, members: data.members || [], memberCount: data.memberCount || 0 } : prev
-            );
-          } catch {
-            // ignore
-          }
-        });
-
-        source.addEventListener('sync', (evt) => {
-          try {
-            const snap = JSON.parse(evt.data);
-            if (snap.serverTime) clockOffsetRef.current = snap.serverTime - Date.now();
-            setRoom((prev) => ({ ...(prev || {}), ...snap }));
-            const isOwnSeek =
-              snap.senderClientId === clientIdRef.current &&
-              (snap.action === 'play' || snap.action === 'pause' || snap.action === 'seek');
-            if (!isOwnSeek) {
-              setTimeout(() => applySyncToMedia(snap, snap.action === 'seek' || snap.action === 'set_media'), 80);
-            }
-          } catch {
-            // ignore
-          }
-        });
-
-        source.addEventListener('chat', (evt) => {
-          try {
-            const msg = JSON.parse(evt.data);
-            if (msg.kind === 'reaction') {
-              spawnReaction(msg.text, msg.displayName);
-            } else {
-              setMessages((prev) => [...prev.slice(-60), msg]);
-            }
-          } catch {
-            // ignore
-          }
-        });
-
-        source.addEventListener('closed', (evt) => {
-          try {
-            const data = JSON.parse(evt.data);
-            showToast(`Room closed by ${data.by || 'host'}.`, 'info');
-          } catch {
-            showToast('Room was closed.', 'info');
-          }
-          disconnectRoom(true);
-        });
-
-        source.onerror = () => {
-          setConnected(false);
-        };
-      } catch (err) {
-        showToast(err.message || 'Could not join room.', 'error');
-      } finally {
-        setBusyAction(false);
-      }
-    },
-    [applySyncToMedia, disconnectRoom, showToast, spawnReaction]
-  );
-
-  // Auto-join from invite URL (?party=CODE)
+  // Register video / YT DOM nodes with persistent PartyContext
   useEffect(() => {
-    if (partyInviteCode && dbConnected && !room) {
-      const code = partyInviteCode;
-      setPartyInviteCode('');
-      joinRoomByCode(code);
-    }
-  }, [partyInviteCode, dbConnected, room, setPartyInviteCode, joinRoomByCode]);
+    registerVideoEl(room?.mediaType === 'video-local' ? videoElRef.current : null);
+    return () => registerVideoEl(null);
+  }, [room?.code, room?.mediaType, room?.media?.id, registerVideoEl]);
 
-  // Create new room
-  const handleCreateRoom = async (shareCurrentSong = false) => {
-    setBusyAction(true);
-    try {
-      const payload = {
-        name: roomNameInput.trim() || `${authUser?.displayName || authUser?.username || 'Aura'}'s Party`,
-        allowGuestControl,
-      };
-      if (shareCurrentSong && currentAuraTrack) {
-        payload.mediaType = 'audio';
-        payload.media = {
-          id: currentAuraTrack.id,
-          title: currentTrackMetadata.title || currentAuraTrack.name.replace(/\.[^/.]+$/, ''),
-          artist: currentTrackMetadata.artist || currentAuraTrack.artist || 'Unknown Artist',
-          thumbnail: currentTrackMetadata.picture || currentAuraTrack.thumbnail || null,
-          streamUrl: currentAuraTrack.streamUrl || apiUrl(`/api/tracks/${encodeURIComponent(currentAuraTrack.id)}/stream`),
-          source: currentAuraTrack.source || 'local',
-          duration: Number(currentAuraTrack.duration) || 0,
-        };
-        payload.position = auraCurrentTime || 0;
-        payload.isPlaying = true;
-      }
-      const { room: created } = await auraApi.createPartyRoom(payload);
-      setRoomNameInput('');
-      await joinRoomByCode(created.code);
-      showToast(`Party room ${created.code} is live!`, 'success');
-    } catch (err) {
-      showToast(err.message || 'Could not create room.', 'error');
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  // Mount / update YouTube Player when mediaType === 'video-youtube'
   useEffect(() => {
-    if (!room || room.mediaType !== 'video-youtube' || !room.media?.videoId) {
-      if (ytPlayerObjRef.current) {
-        try {
-          ytPlayerObjRef.current.destroy();
-        } catch {
-          // ignore
-        }
-        ytPlayerObjRef.current = null;
-        ytReadyRef.current = false;
-        ytVideoIdRef.current = null;
-      }
-      return undefined;
-    }
-
-    const vid = room.media.videoId;
-    if (ytPlayerObjRef.current && ytReadyRef.current && ytVideoIdRef.current === vid) {
-      return undefined;
-    }
-
-    const initPlayer = () => {
-      if (!ytContainerRef.current || !window.YT?.Player) return false;
-      if (ytPlayerObjRef.current) {
-        try {
-          ytPlayerObjRef.current.destroy();
-        } catch {
-          // ignore
-        }
-      }
-      ytReadyRef.current = false;
-      ytVideoIdRef.current = vid;
-      const startSec = Math.floor(getSyncedTarget(roomRef.current));
-      ytPlayerObjRef.current = new window.YT.Player(ytContainerRef.current, {
-        videoId: vid,
-        playerVars: {
-          autoplay: roomRef.current?.isPlaying ? 1 : 0,
-          start: startSec,
-          rel: 0,
-          modestbranding: 1,
-          playsinline: 1,
-        },
-        events: {
-          onReady: () => {
-            ytReadyRef.current = true;
-            applySyncToMedia(roomRef.current, true);
-          },
-          onStateChange: (e) => {
-            if (remoteGuardRef.current || !roomRef.current) return;
-            const r = roomRef.current;
-            const allow = r.hostId === myUserId || authUser?.role === 'admin' || r.allowGuestControl;
-            if (!allow) return;
-            const cur = Number(ytPlayerObjRef.current?.getCurrentTime?.() || 0);
-            if (e.data === window.YT.PlayerState.PLAYING && !r.isPlaying) {
-              sendControl({ action: 'play', position: cur });
-            } else if (e.data === window.YT.PlayerState.PAUSED && r.isPlaying) {
-              sendControl({ action: 'pause', position: cur });
-            }
-          },
-        },
-      });
-      return true;
-    };
-
-    if (!initPlayer()) {
-      const retry = setInterval(() => {
-        if (initPlayer()) clearInterval(retry);
-      }, 400);
-      return () => clearInterval(retry);
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.code, room?.mediaType, room?.media?.videoId]);
-
-  // Apply local volume changes
-  useEffect(() => {
-    if (partyAudioRef.current) partyAudioRef.current.volume = localVolume;
-    if (partyVideoRef.current) partyVideoRef.current.volume = localVolume;
-    if (ytPlayerObjRef.current && ytReadyRef.current) {
-      try {
-        ytPlayerObjRef.current.setVolume(Math.round(localVolume * 100));
-      } catch {
-        // ignore
-      }
-    }
-  }, [localVolume]);
-
-  // Periodic drift correction & UI timer
-  useEffect(() => {
-    if (!room || room.mediaType === 'none') return undefined;
-    const id = setInterval(() => {
-      const r = roomRef.current;
-      if (!r || seeking) return;
-      if (r.mediaType === 'audio' && partyAudioRef.current) {
-        const el = partyAudioRef.current;
-        setMediaTime(el.currentTime || 0);
-        if (isFinite(el.duration) && el.duration > 0) setMediaDur(el.duration);
-        if (r.isPlaying && !el.paused) {
-          const target = getSyncedTarget(r);
-          if (Math.abs((el.currentTime || 0) - target) > 2.5) {
-            remoteGuardRef.current = true;
-            try {
-              el.currentTime = target;
-            } catch {
-              // ignore
-            }
-            setTimeout(() => {
-              remoteGuardRef.current = false;
-            }, 400);
-          }
-        }
-      } else if (r.mediaType === 'video-local' && partyVideoRef.current) {
-        const el = partyVideoRef.current;
-        setMediaTime(el.currentTime || 0);
-        if (isFinite(el.duration) && el.duration > 0) setMediaDur(el.duration);
-      } else if (r.mediaType === 'video-youtube' && ytPlayerObjRef.current && ytReadyRef.current) {
-        try {
-          setMediaTime(Number(ytPlayerObjRef.current.getCurrentTime?.() || 0));
-          const d = Number(ytPlayerObjRef.current.getDuration?.() || 0);
-          if (d > 0) setMediaDur(d);
-        } catch {
-          // ignore
-        }
-      }
-    }, 500);
-    return () => clearInterval(id);
-  }, [room?.code, room?.mediaType, seeking, getSyncedTarget]);
+    registerYtContainer(room?.mediaType === 'video-youtube' ? ytContainerRef.current : null);
+    return () => registerYtContainer(null);
+  }, [room?.code, room?.mediaType, room?.media?.videoId, registerYtContainer]);
 
   // Scroll chat to bottom
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
-
-  const sendControl = async (payload) => {
-    if (!roomRef.current) return;
-    try {
-      await auraApi.controlPartyRoom(roomRef.current.code, {
-        ...payload,
-        clientId: clientIdRef.current,
-      });
-    } catch (err) {
-      showToast(err.message || 'Control failed.', 'error');
+    if (sideTab === 'chat') {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
-  };
+  }, [messages.length, sideTab]);
 
-  const shareTrackToParty = async (track) => {
-    if (!track || !canControl) return;
-    const streamUrl = track.streamUrl
-      ? apiUrl(track.streamUrl)
-      : apiUrl(`/api/tracks/${encodeURIComponent(track.id)}/stream`);
-    await sendControl({
-      action: 'set_media',
-      mediaType: 'audio',
-      isPlaying: true,
-      position: 0,
-      media: {
-        id: track.id,
-        title: track.name.replace(/\.[^/.]+$/, ''),
-        artist: track.artist || 'Unknown Artist',
-        thumbnail: track.thumbnail ? apiUrl(track.thumbnail) : null,
-        streamUrl,
-        source: track.source || 'local',
-        duration: Number(track.duration) || 0,
-      },
-    });
-  };
+  // Load Discover tab when opened for the first time
+  useEffect(() => {
+    if (!room || pickerTab !== 'discover' || discoverResults.length > 0) return;
+    runDiscoverSearch('', discoverSource);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.code, pickerTab]);
 
-  const shareVideoToParty = async (vid) => {
-    if (!vid || !canControl) return;
-    await sendControl({
-      action: 'set_media',
-      mediaType: 'video-local',
-      isPlaying: true,
-      position: 0,
-      media: {
-        id: vid.id,
-        title: vid.title || vid.fileName || 'Local Video',
-        artist: vid.artist || 'Uploaded Video',
-        thumbnail: null,
-        streamUrl: apiUrl(vid.streamUrl || `/api/videos/${encodeURIComponent(vid.id)}/stream`),
-        source: 'local-video',
-        duration: Number(vid.duration) || 0,
-      },
-    });
-  };
-
-  const shareYouTubeToParty = async (videoId, title = 'YouTube Video', thumbnail = null) => {
-    if (!videoId || !canControl) return;
-    await sendControl({
-      action: 'set_media',
-      mediaType: 'video-youtube',
-      isPlaying: true,
-      position: 0,
-      media: {
-        id: `yt-${videoId}`,
-        title,
-        artist: 'YouTube',
-        thumbnail: thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        videoId,
-        source: 'youtube',
-        duration: 0,
-      },
-    });
+  const runDiscoverSearch = async (q = discoverQuery, src = discoverSource) => {
+    setDiscoverLoading(true);
+    try {
+      const data = await auraApi.discoverMusic({
+        source: src,
+        q: q.trim(),
+        tag: q.trim() ? '' : 'trending',
+      });
+      setDiscoverResults(data.results || []);
+    } catch (err) {
+      setDiscoverResults([]);
+      showToast(err.message || 'Discover search failed.', 'error');
+    } finally {
+      setDiscoverLoading(false);
+    }
   };
 
   const handleLoadYtInput = async () => {
@@ -648,71 +171,42 @@ export default function PartyPanel({ compact = false }) {
     }
   };
 
-  const handlePlayPause = async () => {
-    if (!room || !canControl || room.mediaType === 'none') return;
-    const pos =
-      room.mediaType === 'audio'
-        ? partyAudioRef.current?.currentTime || 0
-        : room.mediaType === 'video-local'
-          ? partyVideoRef.current?.currentTime || 0
-          : ytPlayerObjRef.current?.getCurrentTime?.() || mediaTime;
-    await sendControl({ action: room.isPlaying ? 'pause' : 'play', position: pos });
-  };
-
-  const handleSeek = async (targetPos) => {
-    if (!room || !canControl || room.mediaType === 'none') return;
-    const clamped = Math.max(0, Number(targetPos) || 0);
-    setMediaTime(clamped);
-    await sendControl({ action: 'seek', position: clamped });
-  };
-
-  const handleSendChat = async (e) => {
+  const handleSubmitChat = async (e) => {
     e?.preventDefault();
     const text = chatText.trim();
-    if (!text || !room) return;
+    if (!text) return;
     setChatText('');
-    try {
-      await auraApi.sendPartyChat(room.code, { text, kind: 'chat' });
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  const handleReaction = async (emoji) => {
-    if (!room) return;
-    try {
-      await auraApi.sendPartyChat(room.code, { text: emoji, kind: 'reaction' });
-    } catch {
-      // ignore
-    }
+    await handleSendChat(text);
   };
 
   const copyText = (text, label) => {
     navigator.clipboard?.writeText(text).then(
       () => showToast(`Copied ${label}!`, 'success'),
-      () => showToast(`Code: ${text}`, 'info')
+      () => showToast(`${label}: ${text}`, 'info')
     );
   };
 
-  const handleCloseRoom = async () => {
-    if (!room || !isHost) return;
-    try {
-      await auraApi.closePartyRoom(room.code);
-      disconnectRoom(true);
-      showToast('Party room closed.', 'info');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+  const handleCreate = async (shareCurrent = false) => {
+    await createRoom({
+      name: roomNameInput.trim() || `${authUser?.displayName || authUser?.username || 'Aura'}'s Room`,
+      allowGuestControl,
+      isPrivate,
+      passcode: createPasscode,
+      shareCurrentSong: shareCurrent,
+    });
+    setRoomNameInput('');
+    setCreatePasscode('');
   };
 
   const filteredSongs = library.filter((t) => {
     const q = songQuery.trim().toLowerCase();
     if (!q) return true;
-    return (
-      t.name.toLowerCase().includes(q) ||
-      (t.artist && t.artist.toLowerCase().includes(q))
-    );
+    return t.name.toLowerCase().includes(q) || (t.artist && t.artist.toLowerCase().includes(q));
   });
+
+  const canShareCurrent = Boolean(
+    currentAuraTrack && !currentAuraTrack.localFile && !String(currentAuraTrack.streamUrl || '').startsWith('blob:')
+  );
 
   // ==================== LOBBY VIEW ====================
   if (!room) {
@@ -725,48 +219,109 @@ export default function PartyPanel({ compact = false }) {
           <div>
             <h2>Listen &amp; Watch Together</h2>
             <p>
-              Create a live room or join with a code so friends hear the exact same song or stream
-              the exact same video in real time.
+              Create a synced room or join with a code so everyone hears the exact same beat,
+              shares a live queue, and chats in real time.
             </p>
           </div>
         </div>
+
+        {/* Passcode prompt when joining a locked room */}
+        {passcodePrompt && (
+          <div className="party-passcode-banner">
+            <div className="party-pb-info">
+              <i className="fas fa-lock" />
+              <div>
+                <strong>Room {passcodePrompt.code} requires a passcode</strong>
+                {passcodePrompt.error && <small className="party-err">{passcodePrompt.error}</small>}
+              </div>
+            </div>
+            <form
+              className="party-pb-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                joinRoomByCode(passcodePrompt.code, joinPasscodeInput);
+              }}
+            >
+              <input
+                type="password"
+                className="party-input small"
+                placeholder="Enter passcode"
+                value={joinPasscodeInput}
+                autoFocus
+                onChange={(e) => setJoinPasscodeInput(e.target.value)}
+              />
+              <button type="submit" className="party-btn primary small" disabled={busyAction || !joinPasscodeInput.trim()}>
+                Unlock
+              </button>
+              <button
+                type="button"
+                className="party-btn ghost small"
+                onClick={() => {
+                  setPasscodePrompt(null);
+                  setJoinPasscodeInput('');
+                }}
+              >
+                Cancel
+              </button>
+            </form>
+          </div>
+        )}
 
         <div className="party-lobby-grid">
           {/* Create Room */}
           <div className="party-card">
             <h3>
-              <i className="fas fa-plus-circle" /> Start a Party
+              <i className="fas fa-plus-circle" /> Create a Room
             </h3>
             <input
               type="text"
               className="party-input"
               placeholder="Room name (e.g. Late Night Vibes)"
               value={roomNameInput}
+              maxLength={60}
               onChange={(e) => setRoomNameInput(e.target.value)}
             />
-            <label className="party-check">
-              <input
-                type="checkbox"
-                checked={allowGuestControl}
-                onChange={(e) => setAllowGuestControl(e.target.checked)}
-              />
-              <span>Let everyone play, pause, seek &amp; pick media</span>
-            </label>
+            <div className="party-option-grid">
+              <label className="party-check">
+                <input
+                  type="checkbox"
+                  checked={allowGuestControl}
+                  onChange={(e) => setAllowGuestControl(e.target.checked)}
+                />
+                <span>Everyone can control playback &amp; queue</span>
+              </label>
+              <label className="party-check">
+                <input
+                  type="checkbox"
+                  checked={isPrivate}
+                  onChange={(e) => setIsPrivate(e.target.checked)}
+                />
+                <span>Private room (hidden from lobby list)</span>
+              </label>
+            </div>
+            <input
+              type="password"
+              className="party-input small"
+              placeholder="Optional passcode (leave blank for open room)"
+              value={createPasscode}
+              maxLength={24}
+              onChange={(e) => setCreatePasscode(e.target.value)}
+            />
             <div className="party-btn-row">
               <button
                 type="button"
                 className="party-btn primary"
                 disabled={busyAction}
-                onClick={() => handleCreateRoom(false)}
+                onClick={() => handleCreate(false)}
               >
                 <i className="fas fa-tower-broadcast" /> Create Room
               </button>
-              {currentAuraTrack && (
+              {canShareCurrent && (
                 <button
                   type="button"
                   className="party-btn secondary"
                   disabled={busyAction}
-                  onClick={() => handleCreateRoom(true)}
+                  onClick={() => handleCreate(true)}
                 >
                   <i className="fas fa-music" /> With Current Song
                 </button>
@@ -787,16 +342,27 @@ export default function PartyPanel({ compact = false }) {
               maxLength={10}
               onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') joinRoomByCode(joinCodeInput);
+                if (e.key === 'Enter') joinRoomByCode(joinCodeInput, joinPasscodeInput);
+              }}
+            />
+            <input
+              type="password"
+              className="party-input small"
+              placeholder="Passcode (only if room is locked)"
+              value={joinPasscodeInput}
+              maxLength={24}
+              onChange={(e) => setJoinPasscodeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') joinRoomByCode(joinCodeInput, joinPasscodeInput);
               }}
             />
             <button
               type="button"
               className="party-btn primary"
               disabled={busyAction || !joinCodeInput.trim()}
-              onClick={() => joinRoomByCode(joinCodeInput)}
+              onClick={() => joinRoomByCode(joinCodeInput, joinPasscodeInput)}
             >
-              <i className="fas fa-headphones" /> Join Party
+              <i className="fas fa-headphones" /> Join Room
             </button>
           </div>
         </div>
@@ -815,7 +381,7 @@ export default function PartyPanel({ compact = false }) {
           {rooms.length === 0 ? (
             <div className="party-empty">
               <i className="fas fa-compact-disc" />
-              <p>No active rooms right now. Start one and share the invite link!</p>
+              <p>No active rooms right now. Create one and share the invite link!</p>
             </div>
           ) : (
             <div className="party-room-list">
@@ -837,7 +403,11 @@ export default function PartyPanel({ compact = false }) {
                     )}
                   </div>
                   <div className="party-room-meta">
-                    <strong>{r.name}</strong>
+                    <strong>
+                      {r.name}{' '}
+                      {r.hasPasscode && <i className="fas fa-lock party-inline-icon" title="Passcode protected" />}
+                      {r.isPrivate && <i className="fas fa-eye-slash party-inline-icon" title="Private room" />}
+                    </strong>
                     <span>
                       Host: {r.hostName} · Code: <b>{r.code}</b>
                     </span>
@@ -852,6 +422,7 @@ export default function PartyPanel({ compact = false }) {
                     <button
                       type="button"
                       className="party-btn primary small"
+                      disabled={busyAction}
                       onClick={() => joinRoomByCode(r.code)}
                     >
                       Join
@@ -872,6 +443,28 @@ export default function PartyPanel({ compact = false }) {
       ? `${window.location.origin}/?party=${encodeURIComponent(room.code)}`
       : `?party=${room.code}`;
   const progressPct = mediaDur > 0 ? Math.min(100, (mediaTime / mediaDur) * 100) : 0;
+  const queue = room.queue || [];
+  const queueIndex = typeof room.queueIndex === 'number' ? room.queueIndex : -1;
+  const loopMode = room.loopMode || 'none';
+  const playbackRate = Number(room.playbackRate) || 1;
+  const syncLabel = !connected
+    ? reconnecting
+      ? 'RECONNECTING'
+      : 'CONNECTING'
+    : syncStatus === 'buffering'
+      ? 'BUFFERING'
+      : syncStatus === 'blocked'
+        ? 'TAP TO PLAY'
+        : syncStatus === 'syncing'
+          ? 'SYNCING'
+          : `IN SYNC${rttMs !== null ? ` · ${rttMs}ms` : ''}`;
+
+  const memberStatusLabel = (state) => {
+    if (state === 'buffering') return { text: 'Buffering', cls: 'warn' };
+    if (state === 'syncing') return { text: 'Syncing', cls: 'info' };
+    if (state === 'blocked') return { text: 'Muted/Tap', cls: 'warn' };
+    return { text: 'Synced', cls: 'ok' };
+  };
 
   return (
     <div className={`party-wrap in-room${compact ? ' compact' : ''}`}>
@@ -879,19 +472,29 @@ export default function PartyPanel({ compact = false }) {
       <div className="party-room-header">
         <div className="party-rh-left">
           <span className={`party-live-dot${connected ? ' on' : ''}`}>
-            {connected ? 'LIVE' : 'SYNCING'}
+            {connected ? 'LIVE' : 'OFFLINE'}
           </span>
           <div className="party-rh-title">
-            <h2>{room.name}</h2>
-            <span>
+            <h2>
+              {room.name}{' '}
+              {room.isPrivate && <i className="fas fa-eye-slash party-inline-icon" title="Private" />}
+              {room.hasPasscode && <i className="fas fa-lock party-inline-icon" title="Passcode protected" />}
+            </h2>
+            <span className="party-rh-sub">
               <button
                 type="button"
                 className="party-code-chip"
                 onClick={() => copyText(room.code, 'room code')}
               >
                 <i className="fas fa-copy" /> {room.code}
-              </button>{' '}
-              · {room.memberCount} {room.memberCount === 1 ? 'listener' : 'listeners'}
+              </button>
+              <span className={`party-sync-pill ${syncStatus}${!connected ? ' offline' : ''}`} title={`Clock drift: ${driftMs}ms`}>
+                <i className={`fas ${syncStatus === 'buffering' ? 'fa-spinner fa-spin' : syncStatus === 'syncing' ? 'fa-arrows-rotate fa-spin' : 'fa-wave-square'}`} />{' '}
+                {syncLabel}
+              </span>
+              <span>
+                {room.memberCount} {room.memberCount === 1 ? 'listener' : 'listeners'}
+              </span>
             </span>
           </div>
         </div>
@@ -906,14 +509,11 @@ export default function PartyPanel({ compact = false }) {
           {isHost && (
             <button
               type="button"
-              className="party-btn ghost small"
-              title="Toggle guest controls"
-              onClick={() =>
-                sendControl({ action: 'settings', allowGuestControl: !room.allowGuestControl })
-              }
+              className={`party-btn ghost small${settingsOpen ? ' active' : ''}`}
+              title="Room settings"
+              onClick={() => setSettingsOpen((p) => !p)}
             >
-              <i className={`fas ${room.allowGuestControl ? 'fa-lock-open' : 'fa-lock'}`} />{' '}
-              {room.allowGuestControl ? 'Open' : 'Host Only'}
+              <i className="fas fa-gear" />
             </button>
           )}
           <button
@@ -935,19 +535,58 @@ export default function PartyPanel({ compact = false }) {
         </div>
       </div>
 
-      {/* Main Sync Stage + Sidebar Chat */}
+      {/* Host Room Settings Drawer */}
+      {isHost && settingsOpen && (
+        <div className="party-settings-bar">
+          <label className="party-check">
+            <input
+              type="checkbox"
+              checked={Boolean(room.allowGuestControl)}
+              onChange={() =>
+                sendControl({ action: 'settings', allowGuestControl: !room.allowGuestControl })
+              }
+            />
+            <span>Allow guests to control</span>
+          </label>
+          <label className="party-check">
+            <input
+              type="checkbox"
+              checked={Boolean(room.isPrivate)}
+              onChange={() => sendControl({ action: 'settings', isPrivate: !room.isPrivate })}
+            />
+            <span>Private (hide from lobby)</span>
+          </label>
+          <div className="party-settings-pass">
+            <input
+              type="password"
+              className="party-input small"
+              placeholder={room.hasPasscode ? 'New passcode (blank clears)' : 'Set passcode'}
+              value={settingsPasscode}
+              onChange={(e) => setSettingsPasscode(e.target.value)}
+            />
+            <button
+              type="button"
+              className="party-btn secondary small"
+              onClick={() => {
+                sendControl({ action: 'settings', passcode: settingsPasscode });
+                setSettingsPasscode('');
+                showToast(settingsPasscode ? 'Passcode updated!' : 'Passcode removed.', 'success');
+              }}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Sync Stage + Sidebar */}
       <div className="party-room-grid">
         <div className="party-stage-col">
           {/* Synchronized Player Stage */}
           <div className="party-stage">
-            {/* Floating Emoji Reactions */}
             <div className="party-floating-layer" aria-hidden="true">
               {floatingReactions.map((r) => (
-                <span
-                  key={r.id}
-                  className="party-float-emoji"
-                  style={{ left: `${r.left}%` }}
-                >
+                <span key={r.id} className="party-float-emoji" style={{ left: `${r.left}%` }}>
                   {r.emoji}
                 </span>
               ))}
@@ -968,14 +607,14 @@ export default function PartyPanel({ compact = false }) {
               <div className="party-stage-empty">
                 <i className="fas fa-music" />
                 <h3>Pick a song or video to start!</h3>
-                <p>Everyone in room <b>{room.code}</b> will stream it in sync.</p>
-                {currentAuraTrack && canControl && (
+                <p>Everyone in room <b>{room.code}</b> will hear it in real-time sync.</p>
+                {canShareCurrent && canControl && (
                   <button
                     type="button"
                     className="party-btn primary"
                     onClick={() => shareTrackToParty(currentAuraTrack)}
                   >
-                    <i className="fas fa-play" /> Share Current Song
+                    <i className="fas fa-play" /> Play My Current Song
                   </button>
                 )}
               </div>
@@ -983,15 +622,6 @@ export default function PartyPanel({ compact = false }) {
 
             {room.mediaType === 'audio' && room.media && (
               <div className="party-audio-stage">
-                <audio
-                  ref={partyAudioRef}
-                  src={apiUrl(room.media.streamUrl || `/api/tracks/${encodeURIComponent(room.media.id)}/stream`)}
-                  crossOrigin="anonymous"
-                  onLoadedMetadata={(e) => {
-                    if (isFinite(e.currentTarget.duration)) setMediaDur(e.currentTarget.duration);
-                    applySyncToMedia(roomRef.current, true);
-                  }}
-                />
                 <div className={`party-disc-art${room.isPlaying ? ' spinning' : ''}`}>
                   {room.media.thumbnail ? (
                     <img src={room.media.thumbnail} alt="" />
@@ -1003,7 +633,10 @@ export default function PartyPanel({ compact = false }) {
                 </div>
                 <div className="party-audio-meta">
                   <h3>{room.media.title}</h3>
-                  <p>{room.media.artist || 'Aura Music'}</p>
+                  <p>
+                    {room.media.artist || 'Aura Music'}
+                    {room.media.source ? ` · ${room.media.source}` : ''}
+                  </p>
                 </div>
               </div>
             )}
@@ -1011,27 +644,40 @@ export default function PartyPanel({ compact = false }) {
             {room.mediaType === 'video-local' && room.media && (
               <div className="party-video-stage">
                 <video
-                  ref={partyVideoRef}
+                  ref={videoElRef}
                   src={apiUrl(room.media.streamUrl || `/api/videos/${encodeURIComponent(room.media.id)}/stream`)}
                   playsInline
                   controls={canControl}
                   onLoadedMetadata={(e) => {
-                    if (isFinite(e.currentTarget.duration)) setMediaDur(e.currentTarget.duration);
-                    applySyncToMedia(roomRef.current, true);
+                    if (Number.isFinite(e.currentTarget.duration)) setMediaDur(e.currentTarget.duration);
+                    applySyncToMedia(room, true);
                   }}
+                  onEnded={handleMediaEnded}
                   onPlay={() => {
-                    if (!remoteGuardRef.current && canControl && !roomRef.current?.isPlaying) {
-                      sendControl({ action: 'play', position: partyVideoRef.current?.currentTime || 0 });
+                    if (!remoteGuardRef.current && canControl && !room.isPlaying) {
+                      sendControl({
+                        action: 'play',
+                        position: partyVideoRef.current?.currentTime || 0,
+                        fromNative: true,
+                      });
                     }
                   }}
                   onPause={() => {
-                    if (!remoteGuardRef.current && canControl && roomRef.current?.isPlaying) {
-                      sendControl({ action: 'pause', position: partyVideoRef.current?.currentTime || 0 });
+                    if (!remoteGuardRef.current && canControl && room.isPlaying) {
+                      sendControl({
+                        action: 'pause',
+                        position: partyVideoRef.current?.currentTime || 0,
+                        fromNative: true,
+                      });
                     }
                   }}
                   onSeeked={() => {
                     if (!remoteGuardRef.current && canControl) {
-                      sendControl({ action: 'seek', position: partyVideoRef.current?.currentTime || 0 });
+                      sendControl({
+                        action: 'seek',
+                        position: partyVideoRef.current?.currentTime || 0,
+                        fromNative: true,
+                      });
                     }
                   }}
                 />
@@ -1080,6 +726,15 @@ export default function PartyPanel({ compact = false }) {
                     type="button"
                     className="party-icon-btn"
                     disabled={!canControl}
+                    title="Previous track"
+                    onClick={handlePrev}
+                  >
+                    <i className="fas fa-backward-step" />
+                  </button>
+                  <button
+                    type="button"
+                    className="party-icon-btn"
+                    disabled={!canControl}
                     title="Back 10s"
                     onClick={() => handleSeek(mediaTime - 10)}
                   >
@@ -1089,6 +744,7 @@ export default function PartyPanel({ compact = false }) {
                     type="button"
                     className="party-play-btn"
                     disabled={!canControl}
+                    title={room.isPlaying ? 'Pause for everyone' : 'Play for everyone'}
                     onClick={handlePlayPause}
                   >
                     <i className={`fas ${room.isPlaying ? 'fa-pause' : 'fa-play'}`} />
@@ -1105,28 +761,62 @@ export default function PartyPanel({ compact = false }) {
                   <button
                     type="button"
                     className="party-icon-btn"
-                    title="Force resync to room"
-                    onClick={() => applySyncToMedia(room, true)}
+                    disabled={!canControl}
+                    title="Next track"
+                    onClick={handleNext}
+                  >
+                    <i className="fas fa-forward-step" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`party-icon-btn${loopMode !== 'none' ? ' active' : ''}`}
+                    disabled={!canControl}
+                    title={`Loop: ${loopMode}`}
+                    onClick={handleCycleLoop}
+                  >
+                    <i className={`fas ${loopMode === 'one' ? 'fa-1' : 'fa-repeat'}`} />
+                  </button>
+                  <button
+                    type="button"
+                    className="party-icon-btn"
+                    title="Force resync to server clock"
+                    onClick={handleForceResync}
                   >
                     <i className="fas fa-arrows-rotate" />
                   </button>
                 </div>
 
-                <div className="party-vol-wrap">
-                  <i className={`fas ${localVolume === 0 ? 'fa-volume-mute' : 'fa-volume-high'}`} />
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.02"
-                    value={localVolume}
-                    onChange={(e) => setLocalVolume(Number(e.target.value))}
-                  />
+                <div className="party-ctrl-right">
+                  <select
+                    className="party-speed-select"
+                    value={playbackRate}
+                    disabled={!canControl}
+                    title="Synced playback speed"
+                    onChange={(e) => handleSetRate(e.target.value)}
+                  >
+                    {SPEED_OPTIONS.map((sp) => (
+                      <option key={sp} value={sp}>
+                        {sp}x
+                      </option>
+                    ))}
+                  </select>
+                  <div className="party-vol-wrap">
+                    <i className={`fas ${localVolume === 0 ? 'fa-volume-mute' : 'fa-volume-high'}`} />
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.02"
+                      value={localVolume}
+                      title="Your personal volume (does not affect others)"
+                      onChange={(e) => setLocalVolume(Number(e.target.value))}
+                    />
+                  </div>
                 </div>
               </div>
               {!canControl && (
                 <p className="party-locked-note">
-                  <i className="fas fa-lock" /> Playback is controlled by host {room.hostName}.
+                  <i className="fas fa-lock" /> Playback is locked to host {room.hostName}.
                 </p>
               )}
             </div>
@@ -1147,16 +837,23 @@ export default function PartyPanel({ compact = false }) {
             ))}
           </div>
 
-          {/* Media Picker (Songs, Local Videos, YouTube) */}
+          {/* Media Picker (Songs, Discover, Local Videos, YouTube) */}
           {canControl && (
             <div className="party-picker">
-              <div className="party-picker-tabs">
+              <div className="party-picker-tabs four">
                 <button
                   type="button"
                   className={pickerTab === 'songs' ? 'active' : ''}
                   onClick={() => setPickerTab('songs')}
                 >
-                  <i className="fas fa-music" /> Songs
+                  <i className="fas fa-music" /> Library
+                </button>
+                <button
+                  type="button"
+                  className={pickerTab === 'discover' ? 'active' : ''}
+                  onClick={() => setPickerTab('discover')}
+                >
+                  <i className="fas fa-compass" /> Discover
                 </button>
                 <button
                   type="button"
@@ -1184,25 +881,132 @@ export default function PartyPanel({ compact = false }) {
                     onChange={(e) => setSongQuery(e.target.value)}
                   />
                   <div className="party-picker-list">
-                    {filteredSongs.slice(0, 30).map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={`party-pick-item${room.media?.id === t.id ? ' active' : ''}`}
-                        onClick={() => shareTrackToParty(t)}
-                      >
-                        {t.thumbnail ? (
-                          <img src={t.thumbnail} alt="" />
-                        ) : (
-                          <span className="ppi-icon"><i className="fas fa-music" /></span>
-                        )}
-                        <div className="ppi-meta">
-                          <strong>{t.name.replace(/\.[^/.]+$/, '')}</strong>
-                          <span>{t.artist || 'Unknown Artist'}</span>
+                    {filteredSongs.slice(0, 40).map((t) => {
+                      const localOnly = Boolean(t.localFile || String(t.streamUrl || '').startsWith('blob:'));
+                      return (
+                        <div
+                          key={t.id}
+                          className={`party-pick-item${room.media?.id === t.id ? ' active' : ''}${localOnly ? ' local-only' : ''}`}
+                        >
+                          {t.thumbnail && !String(t.thumbnail).startsWith('blob:') ? (
+                            <img src={t.thumbnail} alt="" />
+                          ) : (
+                            <span className="ppi-icon"><i className="fas fa-music" /></span>
+                          )}
+                          <div
+                            className="ppi-meta"
+                            onClick={() => shareTrackToParty(t)}
+                          >
+                            <strong>{t.name.replace(/\.[^/.]+$/, '')}</strong>
+                            <span>
+                              {t.artist || 'Unknown Artist'}
+                              {localOnly ? ' · Local-only (upload to share)' : ''}
+                            </span>
+                          </div>
+                          {!localOnly && (
+                            <div className="ppi-actions">
+                              <button
+                                type="button"
+                                className="ppi-btn"
+                                title="Add to room queue"
+                                onClick={() => shareTrackToParty(t, { queueOnly: true })}
+                              >
+                                <i className="fas fa-plus" />
+                              </button>
+                              <button
+                                type="button"
+                                className="ppi-btn play"
+                                title="Play now for everyone"
+                                onClick={() => shareTrackToParty(t)}
+                              >
+                                <i className="fas fa-play" />
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <i className="fas fa-play ppi-play" />
-                      </button>
-                    ))}
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {pickerTab === 'discover' && (
+                <>
+                  <div className="party-yt-search-row">
+                    <select
+                      className="party-speed-select"
+                      value={discoverSource}
+                      onChange={(e) => {
+                        setDiscoverSource(e.target.value);
+                        runDiscoverSearch(discoverQuery, e.target.value);
+                      }}
+                    >
+                      <option value="audius">Audius</option>
+                      <option value="jamendo">Jamendo</option>
+                      <option value="archive">Archive</option>
+                      <option value="deezer">Deezer</option>
+                    </select>
+                    <input
+                      type="text"
+                      className="party-input small"
+                      placeholder="Search tracks to play together..."
+                      value={discoverQuery}
+                      onChange={(e) => setDiscoverQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') runDiscoverSearch();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="party-btn primary small"
+                      disabled={discoverLoading}
+                      onClick={() => runDiscoverSearch()}
+                    >
+                      {discoverLoading ? '...' : 'Go'}
+                    </button>
+                  </div>
+                  <div className="party-picker-list">
+                    {discoverResults.length === 0 && !discoverLoading ? (
+                      <p className="party-muted">Search free music tracks to sync with your room.</p>
+                    ) : (
+                      discoverResults.slice(0, 25).map((item) => (
+                        <div
+                          key={item.id}
+                          className={`party-pick-item${room.media?.id === item.id ? ' active' : ''}`}
+                        >
+                          {item.thumbnail ? (
+                            <img src={item.thumbnail} alt="" />
+                          ) : (
+                            <span className="ppi-icon"><i className="fas fa-compact-disc" /></span>
+                          )}
+                          <div
+                            className="ppi-meta"
+                            onClick={() => shareAudioItemToParty(item)}
+                          >
+                            <strong>{item.name}</strong>
+                            <span>{item.artist || discoverSource}</span>
+                          </div>
+                          <div className="ppi-actions">
+                            <button
+                              type="button"
+                              className="ppi-btn"
+                              title="Add to room queue"
+                              onClick={() => shareAudioItemToParty(item, { queueOnly: true })}
+                            >
+                              <i className="fas fa-plus" />
+                            </button>
+                            <button
+                              type="button"
+                              className="ppi-btn play"
+                              title="Play now"
+                              onClick={() => shareAudioItemToParty(item)}
+                            >
+                              <i className="fas fa-play" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </>
               )}
@@ -1213,19 +1017,34 @@ export default function PartyPanel({ compact = false }) {
                     <p className="party-muted">No uploaded videos yet. Upload in Video Studio first.</p>
                   ) : (
                     localVideos.map((v) => (
-                      <button
+                      <div
                         key={v.id}
-                        type="button"
                         className={`party-pick-item${room.media?.id === v.id ? ' active' : ''}`}
-                        onClick={() => shareVideoToParty(v)}
                       >
                         <span className="ppi-icon"><i className="fas fa-film" /></span>
-                        <div className="ppi-meta">
+                        <div className="ppi-meta" onClick={() => shareVideoToParty(v)}>
                           <strong>{v.title || v.fileName}</strong>
                           <span>{v.artist || 'Local Video'}</span>
                         </div>
-                        <i className="fas fa-play ppi-play" />
-                      </button>
+                        <div className="ppi-actions">
+                          <button
+                            type="button"
+                            className="ppi-btn"
+                            title="Add to queue"
+                            onClick={() => shareVideoToParty(v, { queueOnly: true })}
+                          >
+                            <i className="fas fa-plus" />
+                          </button>
+                          <button
+                            type="button"
+                            className="ppi-btn play"
+                            title="Play now"
+                            onClick={() => shareVideoToParty(v)}
+                          >
+                            <i className="fas fa-play" />
+                          </button>
+                        </div>
+                      </div>
                     ))
                   )}
                 </div>
@@ -1254,31 +1073,47 @@ export default function PartyPanel({ compact = false }) {
                     </button>
                   </div>
                   <div className="party-picker-list">
-                    {ytSearchResults.map((item) => (
-                      <button
-                        key={item.videoId || item.id}
-                        type="button"
-                        className="party-pick-item"
-                        onClick={() =>
-                          shareYouTubeToParty(
-                            item.videoId || item.id,
-                            item.title || 'YouTube Video',
-                            item.thumbnail
-                          )
-                        }
-                      >
-                        {item.thumbnail ? (
-                          <img src={item.thumbnail} alt="" />
-                        ) : (
-                          <span className="ppi-icon"><i className="fab fa-youtube" /></span>
-                        )}
-                        <div className="ppi-meta">
-                          <strong>{item.title}</strong>
-                          <span>{item.channelTitle || 'YouTube'}</span>
+                    {ytSearchResults.map((item) => {
+                      const vid = item.videoId || item.id;
+                      return (
+                        <div key={vid} className="party-pick-item">
+                          {item.thumbnail ? (
+                            <img src={item.thumbnail} alt="" />
+                          ) : (
+                            <span className="ppi-icon"><i className="fab fa-youtube" /></span>
+                          )}
+                          <div
+                            className="ppi-meta"
+                            onClick={() => shareYouTubeToParty(vid, item.title || 'YouTube Video', item.thumbnail)}
+                          >
+                            <strong>{item.title}</strong>
+                            <span>{item.channelTitle || 'YouTube'}</span>
+                          </div>
+                          <div className="ppi-actions">
+                            <button
+                              type="button"
+                              className="ppi-btn"
+                              title="Add to queue"
+                              onClick={() =>
+                                shareYouTubeToParty(vid, item.title || 'YouTube Video', item.thumbnail, {
+                                  queueOnly: true,
+                                })
+                              }
+                            >
+                              <i className="fas fa-plus" />
+                            </button>
+                            <button
+                              type="button"
+                              className="ppi-btn play"
+                              title="Play now"
+                              onClick={() => shareYouTubeToParty(vid, item.title || 'YouTube Video', item.thumbnail)}
+                            >
+                              <i className="fas fa-play" />
+                            </button>
+                          </div>
                         </div>
-                        <i className="fas fa-play ppi-play" />
-                      </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -1286,74 +1121,177 @@ export default function PartyPanel({ compact = false }) {
           )}
         </div>
 
-        {/* Members + Live Chat Column */}
+        {/* Members + Chat/Queue Column */}
         <div className="party-side-col">
           <div className="party-members-card">
             <h3>
               <i className="fas fa-user-group" /> Listening ({room.memberCount})
             </h3>
             <div className="party-members-list">
-              {(room.members || []).map((m) => (
-                <div key={m.userId} className="party-member-row">
-                  <div className="party-mem-avatar">
-                    {m.avatar ? (
-                      <img src={m.avatar} alt="" />
+              {(room.members || []).map((m) => {
+                const st = memberStatusLabel(m.syncState);
+                return (
+                  <div key={m.userId} className="party-member-row">
+                    <div className="party-mem-avatar">
+                      {m.avatar ? (
+                        <img src={m.avatar} alt="" />
+                      ) : (
+                        (m.displayName || m.username || 'U').charAt(0).toUpperCase()
+                      )}
+                    </div>
+                    <div className="party-mem-info">
+                      <span className="party-mem-name">{m.displayName}</span>
+                      <small className={`party-mem-state ${st.cls}`}>
+                        {st.text}
+                        {typeof m.rttMs === 'number' ? ` · ${m.rttMs}ms` : ''}
+                      </small>
+                    </div>
+                    {m.isHost ? (
+                      <span className="party-host-badge">
+                        <i className="fas fa-crown" /> Host
+                      </span>
                     ) : (
-                      (m.displayName || m.username || 'U').charAt(0).toUpperCase()
+                      isHost && (
+                        <button
+                          type="button"
+                          className="party-make-host"
+                          title="Make host"
+                          onClick={() =>
+                            sendControl({ action: 'transfer_host', targetUserId: m.userId })
+                          }
+                        >
+                          <i className="fas fa-crown" />
+                        </button>
+                      )
                     )}
                   </div>
-                  <span className="party-mem-name">{m.displayName}</span>
-                  {m.isHost ? (
-                    <span className="party-host-badge">
-                      <i className="fas fa-crown" /> Host
-                    </span>
-                  ) : (
-                    isHost && (
-                      <button
-                        type="button"
-                        className="party-make-host"
-                        title="Make host"
-                        onClick={() =>
-                          sendControl({ action: 'transfer_host', targetUserId: m.userId })
-                        }
-                      >
-                        <i className="fas fa-crown" />
-                      </button>
-                    )
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
           <div className="party-chat-card">
-            <h3>
-              <i className="fas fa-comments" /> Live Chat
-            </h3>
-            <div className="party-chat-feed">
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`party-msg ${m.kind === 'system' ? 'system' : m.userId === myUserId ? 'mine' : 'other'}`}
-                >
-                  {m.kind !== 'system' && <small>{m.displayName}</small>}
-                  <span>{m.text}</span>
-                </div>
-              ))}
-              <div ref={chatEndRef} />
-            </div>
-            <form className="party-chat-form" onSubmit={handleSendChat}>
-              <input
-                type="text"
-                placeholder="Say something..."
-                value={chatText}
-                maxLength={300}
-                onChange={(e) => setChatText(e.target.value)}
-              />
-              <button type="submit" disabled={!chatText.trim()}>
-                <i className="fas fa-paper-plane" />
+            <div className="party-side-tabs">
+              <button
+                type="button"
+                className={sideTab === 'chat' ? 'active' : ''}
+                onClick={() => setSideTab('chat')}
+              >
+                <i className="fas fa-comments" /> Chat
               </button>
-            </form>
+              <button
+                type="button"
+                className={sideTab === 'queue' ? 'active' : ''}
+                onClick={() => setSideTab('queue')}
+              >
+                <i className="fas fa-list-ul" /> Queue ({queue.length})
+              </button>
+            </div>
+
+            {sideTab === 'chat' ? (
+              <>
+                <div className="party-chat-feed">
+                  {messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`party-msg ${m.kind === 'system' ? 'system' : m.userId === myUserId ? 'mine' : 'other'}`}
+                    >
+                      {m.kind !== 'system' && <small>{m.displayName}</small>}
+                      <span>{m.text}</span>
+                    </div>
+                  ))}
+                  <div ref={chatEndRef} />
+                </div>
+                <form className="party-chat-form" onSubmit={handleSubmitChat}>
+                  <input
+                    type="text"
+                    placeholder="Say something..."
+                    value={chatText}
+                    maxLength={300}
+                    onChange={(e) => setChatText(e.target.value)}
+                  />
+                  <button type="submit" disabled={!chatText.trim()}>
+                    <i className="fas fa-paper-plane" />
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="party-queue-wrap">
+                {queue.length > 1 && canControl && (
+                  <div className="party-queue-head">
+                    <span>Shared playlist</span>
+                    <button
+                      type="button"
+                      className="party-link-btn"
+                      onClick={() => sendControl({ action: 'queue_clear' })}
+                    >
+                      Clear upcoming
+                    </button>
+                  </div>
+                )}
+                {queue.length === 0 ? (
+                  <p className="party-muted">Queue is empty. Tap + on any song to queue it next!</p>
+                ) : (
+                  <div className="party-queue-list">
+                    {queue.map((q, idx) => {
+                      const active = idx === queueIndex;
+                      return (
+                        <div key={q.queueId} className={`party-queue-item${active ? ' active' : ''}`}>
+                          <button
+                            type="button"
+                            className="pqi-play"
+                            disabled={!canControl}
+                            title={active ? 'Currently playing' : 'Play this track'}
+                            onClick={() => sendControl({ action: 'queue_play', queueId: q.queueId })}
+                          >
+                            <i className={`fas ${active ? (room.isPlaying ? 'fa-volume-high' : 'fa-pause') : 'fa-play'}`} />
+                          </button>
+                          <div className="pqi-meta">
+                            <strong>{q.media?.title || 'Untitled'}</strong>
+                            <span>
+                              {q.media?.artist || q.mediaType} · by {q.addedBy}
+                            </span>
+                          </div>
+                          {canControl && (
+                            <div className="pqi-actions">
+                              {idx > 0 && (
+                                <button
+                                  type="button"
+                                  title="Move up"
+                                  onClick={() =>
+                                    sendControl({ action: 'queue_move', fromIndex: idx, toIndex: idx - 1 })
+                                  }
+                                >
+                                  <i className="fas fa-chevron-up" />
+                                </button>
+                              )}
+                              {idx < queue.length - 1 && (
+                                <button
+                                  type="button"
+                                  title="Move down"
+                                  onClick={() =>
+                                    sendControl({ action: 'queue_move', fromIndex: idx, toIndex: idx + 1 })
+                                  }
+                                >
+                                  <i className="fas fa-chevron-down" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Remove from queue"
+                                onClick={() => sendControl({ action: 'queue_remove', queueId: q.queueId })}
+                              >
+                                <i className="fas fa-xmark" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

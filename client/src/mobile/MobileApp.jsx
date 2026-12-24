@@ -3,6 +3,7 @@ import { auraApi } from '../api/auraApi';
 import EarbudsPanel from '../components/EarbudsPanel';
 import PartyPanel from '../components/PartyPanel';
 import { formatTime, THEMES, useAura } from '../context/AuraContext';
+import { useParty } from '../context/PartyContext';
 import { LANGUAGES } from '../i18n/translations';
 
 const GENRE_TAGS = [
@@ -88,6 +89,7 @@ export default function MobileApp() {
     t,
     showToast,
   } = useAura();
+  const { room: activePartyRoom, connected: partyConnected, canControl: canControlParty, handlePlayPause: handlePartyPlayPause } = useParty();
 
   const [tab, setTab] = useState(partyInviteCode ? 'party' : 'home');
   useEffect(() => {
@@ -306,6 +308,27 @@ export default function MobileApp() {
             </button>
           </div>
         </header>
+
+        {activePartyRoom && tab !== 'party' && (
+          <div className="mob-party-banner" onClick={() => setTab('party')}>
+            <strong>
+              <span className={`party-mini-dot${partyConnected ? ' on' : ''}`} />
+              {activePartyRoom.name} · {activePartyRoom.memberCount} synced
+            </strong>
+            {canControlParty && activePartyRoom.mediaType !== 'none' && (
+              <button
+                type="button"
+                aria-label={activePartyRoom.isPlaying ? 'Pause room' : 'Play room'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handlePartyPlayPause();
+                }}
+              >
+                <i className={`fas ${activePartyRoom.isPlaying ? 'fa-pause' : 'fa-play'}`} />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Scrollable Tab Content */}
         <main
@@ -855,7 +878,7 @@ export default function MobileApp() {
             ['home', 'fa-home', t('home')],
             ['discover', 'fa-compass', t('discover')],
             ['library', 'fa-layer-group', t('library')],
-            ['party', 'fa-users', 'Party'],
+            ['party', 'fa-users', activePartyRoom ? `Room (${activePartyRoom.memberCount})` : 'Rooms'],
             ['profile', 'fa-user-circle', 'Profile'],
           ].map(([key, icon, label]) => (
             <button

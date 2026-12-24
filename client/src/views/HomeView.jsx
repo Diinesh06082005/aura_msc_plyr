@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAura } from '../context/AuraContext';
+import { useParty } from '../context/PartyContext';
 
 export default function HomeView() {
   const {
@@ -32,6 +33,7 @@ export default function HomeView() {
     updateSettings,
     t,
   } = useAura();
+  const { room: activePartyRoom, canControl: canControlParty, shareTrackToParty } = useParty();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -133,6 +135,16 @@ export default function HomeView() {
       title: t('listeningStats'),
       sub: 'Your Aura Wrapped',
       onClick: () => setCurrentView('stats'),
+    },
+    {
+      id: 'rooms',
+      icon: 'fas fa-users',
+      gradient: 'linear-gradient(135deg, #ec4899, #8b5cf6)',
+      title: activePartyRoom ? `Room: ${activePartyRoom.code}` : 'Listen Together',
+      sub: activePartyRoom
+        ? `${activePartyRoom.memberCount} synced live`
+        : 'Sync music with friends',
+      onClick: () => setCurrentView('party'),
     },
   ];
 
@@ -461,6 +473,14 @@ export default function HomeView() {
                   >
                     <i className="fas fa-list-ul" />
                   </button>
+                  {activePartyRoom && canControlParty && !track.localFile && (
+                    <button
+                      title={`Sync to room ${activePartyRoom.code}`}
+                      onClick={() => shareTrackToParty(track, { queueOnly: true })}
+                    >
+                      <i className="fas fa-users" />
+                    </button>
+                  )}
                   <button
                     title="Edit Info"
                     onClick={() => setEditTrackModal({ open: true, track })}

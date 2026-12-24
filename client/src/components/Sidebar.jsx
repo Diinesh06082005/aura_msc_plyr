@@ -1,10 +1,11 @@
 import React from 'react';
 import { useAura } from '../context/AuraContext';
+import { useParty } from '../context/PartyContext';
 
 const MAIN_NAV_ITEMS = [
   { view: 'home', icon: 'fas fa-home', key: 'home' },
   { view: 'Video', icon: 'fab fa-youtube', key: 'video' },
-  { view: 'party', icon: 'fas fa-users', key: 'party', label: 'Party' },
+  { view: 'party', icon: 'fas fa-users', key: 'party', label: 'Rooms' },
   { view: 'jamendo', icon: 'fas fa-broadcast-tower', key: 'discover' },
   { view: 'stats', icon: 'fas fa-chart-simple', key: 'stats' },
   { view: 'ai-assistant', icon: 'fas fa-robot', key: 'aiAssistant' },
@@ -30,6 +31,7 @@ export default function Sidebar() {
     authUser,
     t,
   } = useAura();
+  const { room: activePartyRoom } = useParty();
 
   const handleNavClick = (e, view) => {
     e.preventDefault();
@@ -58,6 +60,11 @@ export default function Sidebar() {
             >
               <i className={item.icon} />
               <span>{item.label || t(item.key)}</span>
+              {item.view === 'party' && activePartyRoom && (
+                <span className="party-nav-badge" title={`In room ${activePartyRoom.code}`}>
+                  {activePartyRoom.memberCount}
+                </span>
+              )}
             </a>
           ))}
         </nav>

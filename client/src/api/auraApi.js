@@ -240,12 +240,26 @@ export const auraApi = {
     }),
 
   // Listen Together & Watch Party
+  pingPartyClock: () => request('/party/ping'),
   getPartyRooms: () => request('/party/rooms'),
   createPartyRoom: (payload) =>
     request('/party/rooms', { method: 'POST', body: JSON.stringify(payload || {}) }),
-  getPartyRoom: (code) => request(`/party/rooms/${encodeURIComponent(code)}`),
+  joinPartyRoom: (code, passcode = '') =>
+    request(`/party/rooms/${encodeURIComponent(code)}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ passcode }),
+    }),
+  getPartyRoom: (code, passcode = '') =>
+    request(`/party/rooms/${encodeURIComponent(code)}`, {
+      headers: passcode ? { 'x-room-passcode': passcode } : {},
+    }),
   controlPartyRoom: (code, payload) =>
     request(`/party/rooms/${encodeURIComponent(code)}/control`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  reportPartyStatus: (code, payload) =>
+    request(`/party/rooms/${encodeURIComponent(code)}/status`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
